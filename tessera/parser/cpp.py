@@ -36,12 +36,21 @@ def func_name(func):
     return parse_text(func.child_by_field_name("declarator").child_by_field_name("declarator"))
 
 
+def _decl_name(node):
+    "The identifier under a declarator: ping in `ping[_N]`, x in `&x`, r in `(&r)[_N]`"
+    while node.type != "identifier":
+        # reference_declarator and parenthesized_declarator have no declarator field
+        node = node.child_by_field_name("declarator") or node.named_children[0]
+    return parse_text(node)
+
+
 def parse_run_params(func):
     params = func.child_by_field_name("declarator").child_by_field_name("parameters")
     return [{
-        "name": parse_text(node.child_by_field_name("declarator")).lstrip("&"),
+        "name": _decl_name(node.child_by_field_name("declarator")),
         "text": parse_text(node),
-    } for node in params.named_children]
+    } for node in params.named_children
+        if node.type in ("parameter_declaration", "optional_parameter_declaration")]
 
 
 def parse_tmpl_params(tmpl_decl):
