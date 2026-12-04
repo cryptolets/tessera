@@ -3,6 +3,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import yaml
+
 from tessera.models.config import RunConfig
 from tessera.steps.base import Step
 from tessera.steps.catapult.package import update_manifest
@@ -16,6 +18,19 @@ class PrimePower(Step):
     "Measure power from the activity a gate level simulation recorded"
     name = "pwr"
     license = "prime_power"
+
+    # Set in setup(), so a resume redoes a design measured from the other mode
+    activity = None
+
+    def is_done(self, design):
+        if not super().is_done(design):
+            return False
+        manifest = yaml.safe_load((design.build_dir / "package" / "manifest.yaml").read_text())
+        # Builds from before power_activity existed were measured from VCD
+        return manifest.get("power", {}).get("activity", "vcd") == self.activity
+
+    def setup(self, kernel, designs, run_inst):
+        self.activity = run_inst.sweep_flags["power_activity"]
 
     def run(self, design, kernel, run_inst):
         design_name = design.build_dir.name
@@ -40,5 +55,7 @@ class PrimePower(Step):
 
         ok = log_elapsed(self.name, design_name, result.returncode, start_time)
         if ok:
-            update_manifest(design, power=parse_primepower(design))
+            power = parse_primepower(design)
+            power["activity"] = run_inst.sweep_flags["power_activity"]
+            update_manifest(design, power=power)
         return ok
