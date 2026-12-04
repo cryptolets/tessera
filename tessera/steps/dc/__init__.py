@@ -1,17 +1,21 @@
 import logging
-import subprocess
+import math
 import time
 
 import yaml
 
-from tessera.steps.base import Step
+from tessera.steps.base import Step, empty_dir
 from tessera.steps.catapult.package import update_manifest
 from tessera.steps.dc.codegen import gen_dc_tcl
 from tessera.steps.dc.select import select_designs
 from tessera.parser.metrics.dc import parse_dc_qor, parse_dc_power
 from tessera.helpers.archive import archive_run
+from tessera.helpers.license import PRODUCT_TO_LMSTAT_NAMES
 from tessera.helpers.others import log_elapsed
 from tessera.const import BUILD_DIR
+
+# Measured on this server: 8 cores hold 1 DC-Expert seat, 9 and 16 cores hold 2
+CORES_PER_LICENSE = 8
 
 
 def met_all(manifest, build_dir=BUILD_DIR):
@@ -36,6 +40,10 @@ class DesignCompiler(Step):
     name = "syn"
     license = "dc"
 
+    def licenses_per_job(self, run_inst):
+        seats = math.ceil(run_inst.threads_per_process / CORES_PER_LICENSE)
+        return {name: seats for name in PRODUCT_TO_LMSTAT_NAMES[self.license]}
+
     def select(self, designs, kernel, run_inst):
         # Synthesis costs far more than the run that estimated it, so a sweep
         # can ask for only the designs on its frontier
@@ -52,21 +60,26 @@ class DesignCompiler(Step):
         dc_dir.mkdir(parents=True, exist_ok=True)
 
         module = gen_dc_tcl(design, kernel, run_inst)
+        passes = run_inst.sweep_flags["syn_passes"]
+
+        def reset():
+            # dc.tcl writes into dc/pass_N, so a clean dc/ must keep them
+            empty_dir(dc_dir)
+            for n in range(1, passes + 1):
+                (dc_dir / f"pass_{n}").mkdir()
+
         logging.info(f"Running Design Compiler for {design_name}")
 
-        log_path = design.build_dir / "logs" / "dc.tessera.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("w") as log:
-            result = subprocess.run(
-                ["dc_shell", "-f", str((design.build_dir / "dc.tcl").resolve())],
-                cwd=dc_dir,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
+        code = self.run_tool(
+            design,
+            ["dc_shell", "-f", str((design.build_dir / "dc.tcl").resolve())],
+            design.build_dir / "logs" / "dc.tessera.log",
+            cwd=dc_dir,
+            reset=reset,
+        )
 
-        ok = log_elapsed(self.name, design_name, result.returncode, start_time)
+        ok = log_elapsed(self.name, design_name, code, start_time)
         if ok:
-            passes = run_inst.sweep_flags["syn_passes"]
             manifest = update_manifest(
                 design, **parse_dc_qor(design, passes),
                 power_dc=parse_dc_power(design, module, passes)

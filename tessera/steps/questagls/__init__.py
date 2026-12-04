@@ -1,16 +1,26 @@
 import logging
 import os
-import subprocess
 import time
 
 from tessera.models.config import RunConfig
-from tessera.steps.base import Step
+from tessera.steps.base import Step, empty_dir
 from tessera.steps.questagls.libs import CELL_LIB, build_cells, questa_env
 from tessera.const import CELLS_DIR
 from tessera.steps.questagls.codegen import gen_gls_makefile
 from tessera.steps.catapult.package import update_manifest
 from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
+from tessera.helpers.proc import TIMEOUT_EXIT
+
+
+def sim_passed(code, log_path):
+    """
+    SCVerify exits 0 even when the simulation fails, so the log tells.
+    A run that timed out or was killed fails, whatever it printed.
+    """
+    if code < 0 or code == TIMEOUT_EXIT:
+        return False
+    return "Simulation PASSED" in log_path.read_text(errors="replace")
 
 
 class QuestaSimGLS(Step):
@@ -38,8 +48,7 @@ class QuestaSimGLS(Step):
             with log_path.open("a") as log:
                 build_cells(tech_type, tech, questa, env, log)
 
-    @staticmethod
-    def run_sim(makefile, design, kernel, log):
+    def run_sim(self, makefile, design, kernel, log_path):
         gls_dir = design.build_dir / "gls"
         cells_dir = CELLS_DIR / design.design["tech_type"]
 
@@ -50,7 +59,8 @@ class QuestaSimGLS(Step):
         solution_dir = design.build_dir / "Catapult" / f"{kernel.name}.v1"
         target_dir = os.path.relpath(gls_dir.resolve(), solution_dir.resolve())
 
-        subprocess.run(
+        return self.run_tool(
+            design,
             ["make", "-f", str(makefile.resolve()), "SIMTOOL=msim",
              f"TARGET={target_dir}",
              "STAGE=gate", # The gate stage reads the netlist rather than the RTL, and an
@@ -58,10 +68,11 @@ class QuestaSimGLS(Step):
              f"ADDED_VLOGLIBS={cells_dir / CELL_LIB}",
              "SIMLIBS_V=", # blank because gate level netlist doesn't need designware simulation models
              f"CCS_VCD_FILE={(gls_dir / 'gate.vcd').resolve()}", "sim"],
+            log_path,
             cwd=solution_dir,
             env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
+            passed=sim_passed,
+            reset=lambda: empty_dir(gls_dir),
         )
 
     def run(self, design, kernel, run_inst):
@@ -80,12 +91,8 @@ class QuestaSimGLS(Step):
         )
 
         log_path = design.build_dir / "logs" / "gls.tessera.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("w") as log:
-            self.run_sim(makefile, design, kernel, log)
+        code = self.run_sim(makefile, design, kernel, log_path)
 
-        # Check log to see if the simulation passed
-        # because SCVerify returns exit code 0 even if the simulation fails
-        passed = "Simulation PASSED" in log_path.read_text()
+        passed = sim_passed(code, log_path)
         update_manifest(design, gls=passed)
         return log_elapsed(self.name, design_name, 0 if passed else 1, start_time)

@@ -8,6 +8,15 @@ min_free_gb: 10
 # Size cap on the gate level VCD that power analysis reads, in MB
 vcd_size_limit_mb: 10000
 
+# Optional minutes a step's tool may run before it is killed and fails.
+# Leave a step out, or set it to null, for no limit.
+# timeouts_min: { hls: 120, syn: 240, gls: 180, pwr: 180 }
+
+# A tool that fails to get a license is retried, after about this many
+# seconds, doubled for each retry
+license_retries: 3
+license_retry_s: 120
+
 # How far a run goes, which --from, --to or --only overrides.
 # Stages in order: gen, cpp, hls, rtl, syn, gls, pwr
 frm: gen

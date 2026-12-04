@@ -1,6 +1,20 @@
 import logging
+import random
+import shutil
+import signal
 
 from tessera.const import DONE_DIR
+from tessera.helpers.license import license_error
+from tessera.helpers.proc import TIMEOUT_EXIT, run_with_timeout, stopping
+from tessera.models.config import RunConfig
+
+# Longest wait between license retries
+LICENSE_RETRY_MAX_S = 900
+
+
+def empty_dir(path):
+    shutil.rmtree(path, ignore_errors=True)
+    path.mkdir(parents=True)
 
 
 class Step:
@@ -22,6 +36,50 @@ class Step:
     def __init__(self):
         self.stages = list(self.stages) or [self.name]
         self.prev = None # the step before this one, set by the pipeline
+
+    def licenses_per_job(self, run_inst):
+        "Licenses one job checks out, per feature; a feature left out takes 1"
+        return {}
+
+    def run_tool(self, design, cmd, log_path, cwd, env=None, passed=None, reset=None):
+        """
+        Run the step's tool with its timeout, and return its exit code.
+        A failure whose log reads as a license error is retried after a
+        backoff, with reset() clearing what the failed run left first.
+        passed(code, log_path) says whether a run passed, by default an exit
+        code of 0.
+        """
+        passed = passed or (lambda code, _: code == 0)
+        conf = RunConfig.load()
+        label = f"{self.name} for {design.build_dir.name}"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+
+        for attempt in range(conf.license_retries + 1):
+            with log_path.open("w") as log:
+                code = run_with_timeout(cmd, log, cwd=cwd, env=env, label=label,
+                                        timeout_min=conf.timeouts_min.get(self.name))
+            # A timeout or a kill is final, whatever the log says
+            if code == TIMEOUT_EXIT or code < 0 or passed(code, log_path):
+                return code
+
+            error = license_error(log_path.read_text(errors="replace"))
+            if not error:
+                return code
+            if attempt == conf.license_retries:
+                logging.error(f"[LICENSE] {label} failed, no license after "
+                              f"{attempt} retries: {error}")
+                return code or 1
+
+            # Jitter so workers that failed together do not retry together
+            delay = min(conf.license_retry_s * 2 ** attempt, LICENSE_RETRY_MAX_S)
+            delay *= random.uniform(0.5, 1.5)
+            logging.warning(f"[LICENSE] {label}: {error}. Retry "
+                            f"{attempt + 1}/{conf.license_retries} in {delay:.0f} s")
+            if stopping(delay):
+                return -signal.SIGTERM
+            # Start over in place, so a retry leaves nothing in prior/
+            if reset:
+                reset()
 
     def done_path(self, design):
         "The marker that says this step finished for a design"

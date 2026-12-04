@@ -1,6 +1,6 @@
 import logging
+import shutil
 import time
-import subprocess
 from pathlib import Path
 
 from tessera.const import DONE_DIR, DWARE_DIR
@@ -62,18 +62,21 @@ class CatapultHLS(Step):
                           and kernel.name == run_inst.target,
         }
 
-    @staticmethod
-    def run_catapult(kernel_build_dir, design_build_dir):
-        log_path = design_build_dir / "logs" / "catapult.tessera.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("w") as log:
-            result = subprocess.run(
-                ["catapult", "-shell", "-file", str(Path(kernel_build_dir, 'kernel.tcl').resolve())],
-                cwd=design_build_dir,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
-            return result.returncode
+    def run_catapult(self, design, kernel_build_dir):
+        def reset():
+            # A new project would take the next free name, not Catapult
+            for name in ("Catapult", "Catapult.ccs"):
+                shutil.rmtree(design.build_dir / name, ignore_errors=True)
+
+        return self.run_tool(
+            design,
+            ["catapult", "-shell", "-file", str(Path(kernel_build_dir, 'kernel.tcl').resolve())],
+            design.build_dir / "logs" / "catapult.tessera.log",
+            cwd=design.build_dir,
+            # The first of two passes exits COMB_CHK_EXIT to ask for the second
+            passed=lambda code, _: code in (0, COMB_CHK_EXIT),
+            reset=reset,
+        )
 
     def run(self, design, kernel, run_inst):
         design_name = design.build_dir.name
@@ -86,7 +89,7 @@ class CatapultHLS(Step):
             combinational = True
         else:
             # First Catapult run
-            return_code = self.run_catapult(kernel.build_dir, design.build_dir)
+            return_code = self.run_catapult(design, kernel.build_dir)
 
             # After the first run, check if the design can be built as a combinational
             # By checking if the latency <= 1 cycle.
@@ -102,7 +105,7 @@ class CatapultHLS(Step):
         if combinational:
             gen_kernel_top(design, kernel, combinational=True)
             gen_catapult_design_tcl(design, kernel, combinational=True)
-            return_code = self.run_catapult(kernel.build_dir, design.build_dir)
+            return_code = self.run_catapult(design, kernel.build_dir)
 
         # A parent blackboxes the design through its package, so only a
         # successful run leaves one
