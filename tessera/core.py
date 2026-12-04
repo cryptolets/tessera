@@ -1,5 +1,7 @@
 import threading
 import logging
+import signal
+import sys
 import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +12,7 @@ from tessera.models.sweep import SweepConfig
 from tessera.models.run import Run
 from tessera.helpers.license import get_license_info
 from tessera.helpers.memory import watch_memory
+from tessera.helpers.proc import kill_all
 from tessera.sweep import flatten_sweep
 from tessera.schedule import get_schedule
 from tessera.const import BUILD_DIR, FLATTENED_SWEEP_FILE, ROOT_DIR
@@ -19,15 +22,28 @@ LICENSE_WAIT_S = 300
 LICENSE_POLL_S = 60
 
 
-def wait_for_license(step):
-    "Free licenses for the step, checking again while none is free; 0 if none freed up"
+def wait_for_license(step, run):
+    """
+    How many of the step's jobs the free licenses fit, checking again while
+    not one fits; 0 if none freed up. 1 if lmstat never answered, so a run
+    goes on and a license failure is retried by the step.
+    """
+    per_job = step.licenses_per_job(run)
+    answered = False
     for waited in range(0, LICENSE_WAIT_S + 1, LICENSE_POLL_S):
         if waited:
             time.sleep(LICENSE_POLL_S)
-        info = get_license_info(step.license)
-        logging.info(f"{info['available']} {step.name} licenses available ({info['feature']})")
-        if info['available']:
-            return info['available']
+        info = get_license_info(step.license, per_job)
+        if info is None:
+            continue
+        answered = True
+        logging.info(f"{info['available']} {step.name} licenses available ({info['feature']}, "
+                     f"{info['per_job']} per job), enough for {info['jobs']} jobs")
+        if info['jobs']:
+            return info['jobs']
+    if not answered:
+        logging.warning(f"Could not read {step.name} licenses, using 1 worker")
+        return 1
     return 0
 
 
@@ -36,10 +52,10 @@ def run_step(step, designs, kernel, run):
 
     # If a step doesn't support multi-threading it uses 1 thread per worker
     # Instead of hogging multiple threads per worker.
-    workers = run.workers if step.multi_threaded else run.threads
+    workers = max(1, run.workers if step.multi_threaded else run.threads)
 
     if step.license and designs:
-        available = wait_for_license(step)
+        available = wait_for_license(step, run)
         if not available:
             logging.error(f"No {step.name} license after {LICENSE_WAIT_S // 60} min, "
                           f"skipping {len(designs)} designs. Rerun with --resume.")
@@ -68,9 +84,19 @@ def rate(passed, total):
     return f"{passed}/{total} ({100 * passed / total:.0f}%)"
 
 
+def stop_on_signal(signum, frame):
+    "Kill every tool, which runs in its own process group, then exit"
+    logging.error(f"Got {signal.Signals(signum).name}, stopping every tool")
+    kill_all()
+    sys.exit(128 + signum)
+
+
 def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False,
         designs=None):
     logging.info(f"Running Tessera")
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, stop_on_signal)
+
     kernel_build_dir = Path(BUILD_DIR, kernel)
     flattened_sweep_path = kernel_build_dir / FLATTENED_SWEEP_FILE
 

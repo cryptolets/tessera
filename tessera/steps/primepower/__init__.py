@@ -1,12 +1,11 @@
 import logging
-import subprocess
 import time
 from pathlib import Path
 
 import yaml
 
 from tessera.models.config import RunConfig
-from tessera.steps.base import Step
+from tessera.steps.base import Step, empty_dir
 from tessera.steps.catapult.package import update_manifest
 from tessera.steps.primepower.codegen import gen_power_tcl
 from tessera.parser.metrics.primepower import parse_primepower
@@ -42,18 +41,15 @@ class PrimePower(Step):
 
         pt_shell = Path(RunConfig.load().tools["prime"]).expanduser() / "bin" / "pt_shell"
         power_dir = design.build_dir / "power"
-        log_path = design.build_dir / "logs" / "power.tessera.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
+        code = self.run_tool(
+            design,
+            [str(pt_shell), "-f", str((design.build_dir / "power.tcl").resolve())],
+            design.build_dir / "logs" / "power.tessera.log",
+            cwd=power_dir,
+            reset=lambda: empty_dir(power_dir),
+        )
 
-        with log_path.open("w") as log:
-            result = subprocess.run(
-                [str(pt_shell), "-f", str((design.build_dir / "power.tcl").resolve())],
-                cwd=power_dir,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
-
-        ok = log_elapsed(self.name, design_name, result.returncode, start_time)
+        ok = log_elapsed(self.name, design_name, code, start_time)
         if ok:
             power = parse_primepower(design)
             power["activity"] = run_inst.sweep_flags["power_activity"]
