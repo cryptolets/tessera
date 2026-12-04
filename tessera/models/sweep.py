@@ -194,6 +194,10 @@ class SweepFlags(BaseModel):
     # what Catapult estimated for it. Needs the children through syn.
     bb_syn_metrics: bool = False
 
+    # Switching activity that gls records and pwr reads. saif gives average
+    # power from a small file; vcd keeps the waveform for peak power.
+    power_activity: Literal["saif", "vcd"] = "saif"
+
     # Which deps each kernel reuses as packaged RTL; the rest are inlined.
     # A kernel outside the run's tree is ignored, so one map can serve many runs
     blackbox: dict[str, list[str]] = {}

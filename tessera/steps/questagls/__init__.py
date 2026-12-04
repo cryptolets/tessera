@@ -13,6 +13,11 @@ from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
 
 
+def activity_path(design, mode):
+    "The activity file gls writes and pwr reads, for the sweep's power_activity"
+    return design.build_dir / "gls" / f"gate.{mode}"
+
+
 class QuestaSimGLS(Step):
     """
     Gate-Level Simulation (GLS): 
@@ -24,7 +29,17 @@ class QuestaSimGLS(Step):
     """
     name = "gls"
 
+    # Set in setup(), so a resume redoes a design whose activity file is
+    # from the other mode. None when gls is outside the run's range.
+    activity = None
+
+    def is_done(self, design):
+        if not super().is_done(design):
+            return False
+        return self.activity is None or activity_path(design, self.activity).exists()
+
     def setup(self, kernel, designs, run_inst):
+        self.activity = run_inst.sweep_flags["power_activity"]
         conf = RunConfig.load()
         questa, env = questa_env()
 
@@ -39,13 +54,18 @@ class QuestaSimGLS(Step):
                 build_cells(tech_type, tech, questa, env, log)
 
     @staticmethod
-    def run_sim(makefile, design, kernel, log):
+    def run_sim(makefile, design, kernel, log, activity):
         gls_dir = design.build_dir / "gls"
         cells_dir = CELLS_DIR / design.design["tech_type"]
 
         # Questa reads the ini naming the cell models through its own variable
         questa, env = questa_env()
         env["MODELSIM"] = str(cells_dir / "modelsim.ini")
+
+        # Catapult's Questa flow records SAIF itself (power add / power report
+        # -bsaif) when the file ends in .saif and this is set, so no VCD is written
+        if activity == "saif":
+            env["MSIM_NATIVE_SAIF"] = "true"
 
         solution_dir = design.build_dir / "Catapult" / f"{kernel.name}.v1"
         target_dir = os.path.relpath(gls_dir.resolve(), solution_dir.resolve())
@@ -57,12 +77,18 @@ class QuestaSimGLS(Step):
              "RTLTOOL=", # blank because we already ran Design Compiler
              f"ADDED_VLOGLIBS={cells_dir / CELL_LIB}",
              "SIMLIBS_V=", # blank because gate level netlist doesn't need designware simulation models
-             f"CCS_VCD_FILE={(gls_dir / 'gate.vcd').resolve()}", "sim"],
+             f"CCS_VCD_FILE={activity_path(design, activity).resolve()}", "sim"],
             cwd=solution_dir,
             env=env,
             stdout=log,
             stderr=subprocess.STDOUT,
         )
+
+        # Catapult's fixup drops the (DIVIDER /) line, which PrimePower then
+        # fails to read. The raw Questa file it keeps as .old reads cleanly.
+        raw = gls_dir / "gate.saif.old"
+        if activity == "saif" and raw.exists():
+            os.replace(raw, gls_dir / "gate.saif")
 
     def run(self, design, kernel, run_inst):
         design_name = design.build_dir.name
@@ -82,10 +108,14 @@ class QuestaSimGLS(Step):
         log_path = design.build_dir / "logs" / "gls.tessera.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w") as log:
-            self.run_sim(makefile, design, kernel, log)
+            self.run_sim(makefile, design, kernel, log, self.activity)
 
         # Check log to see if the simulation passed
         # because SCVerify returns exit code 0 even if the simulation fails
         passed = "Simulation PASSED" in log_path.read_text()
+        activity = activity_path(design, self.activity)
+        if passed and not activity.exists():
+            logging.error(f"GLS passed for {design_name} but wrote no {activity}")
+            passed = False
         update_manifest(design, gls=passed)
         return log_elapsed(self.name, design_name, 0 if passed else 1, start_time)

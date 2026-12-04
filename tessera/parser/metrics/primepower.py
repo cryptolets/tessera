@@ -16,9 +16,11 @@ def parse_primepower(design):
     power_dir = design.build_dir / "power"
     annotation = Path(power_dir, "annotation.rpt")
     annotated = re.search(r"^\s*Nets\s+\d+\(([\d.]+)%\)", annotation.read_text(), re.M)
-    if not annotated or float(annotated.group(1)) < MIN_ANNOTATED:
+    percent = annotated.group(1) if annotated else "unknown"
+    if not annotated or float(percent) < MIN_ANNOTATED:
         raise Exception(
-            f"Too little of the design was simulated to measure its power.\n  Annotation: {annotation}%"
+            f"Too little of the design was simulated to measure its power.\n"
+            f"  Annotation: {percent}% (in {annotation})"
         )
 
     report = Path(power_dir, "power.rpt")
