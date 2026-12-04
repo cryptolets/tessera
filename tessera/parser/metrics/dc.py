@@ -1,6 +1,7 @@
 """
 Parse the metrics Design Compiler reports, per design.
 """
+import json
 import re
 
 
@@ -80,4 +81,92 @@ def parse_dc_power(design, module, passes):
         "leakage": leakage * 1e-6,
         # The reported total rounds the mixed units, so it is summed here
         "total": (switching + internal) * 1e-3 + leakage * 1e-6,
+    }
+
+
+def _path(record):
+    """
+    A path record of timing_summary.jsonl, with its split summed into the
+    parent's own logic and nets (glue) and the time in each linked child
+    """
+    path = {k: v for k, v in record.items() if k not in ("kind", "pass", "sel", "child")}
+    path["glue"] = round(sum(t for owner, t in record["split"] if not owner), 6)
+    children = {}
+    for owner, t in record["split"]:
+        if owner:
+            children[owner] = round(children.get(owner, 0.0) + t, 6)
+    path["children"] = children
+    # DC gives the output delay as a negative offset of the required time
+    if path.get("output_delay") is not None:
+        path["output_delay"] = -path["output_delay"]
+    return path
+
+
+def _keep_worst(paths, key, path):
+    if key not in paths or path["slack"] < paths[key]["slack"]:
+        paths[key] = path
+
+
+def load_dc_timing(build_dir, passes):
+    """
+    Per pass, the worst path of each path group, and per linked child the
+    worst path through its pins and, for a clocked child, inside it. dc.tcl
+    writes them to pass_<N>/timing_summary.jsonl. A pass without the file,
+    such as one built before it existed, is left out.
+    """
+    summary = {"passes": {}}
+    for n in range(1, passes + 1):
+        path = build_dir / "reports" / "dc" / f"pass_{n}" / "timing_summary.jsonl"
+        if not path.exists():
+            continue
+        groups, children, errors = {}, {}, []
+        for line in path.read_text().splitlines():
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if record["kind"] == "child":
+                children[record["cell"]] = {"ref": record["ref"], "registers": record["registers"]}
+            elif record["kind"] == "path" and record["sel"] == "group":
+                _keep_worst(groups, record["group"], _path(record))
+            elif record["kind"] == "path":
+                # -through gives the worst path of each group, so keep the worst
+                _keep_worst(children.setdefault(record["child"], {}), record["sel"], _path(record))
+            elif record["kind"] == "error":
+                errors.append(record["message"])
+        summary["passes"][n] = {"groups": groups, "children": children}
+        if errors:
+            summary["passes"][n]["errors"] = errors
+    return summary
+
+
+def timing_brief(summary):
+    """
+    The concise form kept in manifest.yaml: each group's slack per pass, and
+    for the last pass where the worst paths spent their time
+    """
+    if not summary["passes"]:
+        return {}
+
+    def brief(path):
+        keys = ("slack", "arrival", "glue", "input_delay", "output_delay")
+        return {**{k: path[k] for k in keys}, "children": path["children"]}
+
+    last = summary["passes"][max(summary["passes"])]
+    children = {}
+    for cell, child in last["children"].items():
+        children[cell] = {"ref": child.get("ref")}
+        through = [child[s] for s in ("in", "out") if s in child]
+        if through:
+            worst = min(through, key=lambda p: p["slack"])
+            children[cell].update(slack=worst["slack"], delay=worst["children"].get(cell, 0.0),
+                                  glue=worst["glue"])
+        # Timed against the parent's clock, not the child's own period
+        if "internal" in child:
+            children[cell]["internal"] = {"slack": child["internal"]["slack"],
+                                          "delay": child["internal"]["children"].get(cell, 0.0)}
+    return {
+        "slack_by_pass": {n: {g: p["slack"] for g, p in s["groups"].items()}
+                          for n, s in summary["passes"].items()},
+        "groups": {g: brief(p) for g, p in last["groups"].items()},
+        "children": children,
     }

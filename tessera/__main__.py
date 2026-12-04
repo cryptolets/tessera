@@ -40,8 +40,11 @@ def app():
               help='Run one stage alone, reusing what an earlier run built.')
 @click.option('--resume', is_flag=True,
               help='Redo only the designs a step did not finish, the target kernel included.')
+@click.option('--designs', default=None, metavar='HASH,...',
+              help='Build only these designs of the kernel (a unique hash prefix is enough), '
+                   'and the children they need.')
 @click.option('--verbose', '-v', is_flag=True, help='Show debug logging.')
-def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, verbose):
+def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, designs, verbose):
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
@@ -57,6 +60,7 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, verb
         to=to,
         only=only,
         resume=resume,
+        designs=[h.strip() for h in designs.split(",") if h.strip()] if designs else None,
     )
     # A failed design shows in the exit code, not only in the log
     if not ok:
