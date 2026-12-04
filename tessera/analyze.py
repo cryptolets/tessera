@@ -11,6 +11,7 @@ from pathlib import Path
 from tessera.const import DONE_DIR
 from tessera.models.kernel import Kernel, KernelConfig
 from tessera.steps import PIPELINE
+from tessera.steps.dc.select import catapult_met, pareto
 
 import yaml
 
@@ -35,6 +36,13 @@ COLUMNS = {
     "kar_base_mul_width": ("kar", 1),
     "power": ("power (uW)", 1e6),
     "power_dc": ("power_dc (uW)", 1e6),
+}
+
+# What --pareto-by can compare, and the columns each reads, measured first
+PARETO_AXES = {
+    "area": ("area_dc (um^2)", "area (um^2)"),
+    "latency": ("_latency_dc", "latency"),
+    "power": ("power (uW)", "power_dc (uW)"),
 }
 
 
@@ -93,9 +101,51 @@ def collect(kernel_build_dir, design_key=None):
             measured = manifest.get(key)
             row[label] = measured["total"] * scale if measured else None
 
+        # Kept for --pareto and dropped before showing, as the table never had them
+        row["_latency_dc"] = cycles * period if cycles else manifest.get("delay_dc")
+        row["_met_hls"] = catapult_met(manifest)
+        row["_failed_dc"] = False in (manifest.get("met_dc"), manifest.get("met_all"))
+
         rows.append(row)
 
     return rows
+
+
+def pareto_rows(rows, kernel_key, by=("area", "latency")):
+    """
+    The rows no other row of the same kernel_key beats on the metrics in by.
+
+    A group that DC has synthesized is compared on what DC measured, among only
+    the designs it synthesized and did not fail. Otherwise it is compared on
+    Catapult's estimates, among the designs that met Catapult's clock. Power is
+    PrimePower's when any row has it, else DC's estimate.
+    """
+    groups = {}
+    for row in rows:
+        groups.setdefault(tuple(row.get(COLUMNS.get(k, (k,))[0]) for k in kernel_key), []).append(row)
+
+    keep = set()
+    for group in groups.values():
+        synthesized = [row for row in group if row.get("area_dc (um^2)") is not None]
+        if synthesized:
+            candidates = [row for row in synthesized if not row["_failed_dc"]]
+        else:
+            candidates = [row for row in group if row["_met_hls"] is not False]
+
+        # Never compare DC's numbers with Catapult's on one axis
+        cols = []
+        for axis in by:
+            measured, estimated = PARETO_AXES[axis]
+            if axis != "power":
+                cols.append(measured if synthesized else estimated)
+            elif any(row.get(measured) is not None for row in candidates):
+                cols.append(measured)
+            elif any(row.get(estimated) is not None for row in candidates):
+                cols.append(estimated)
+
+        keep.update(id(row) for row in pareto(candidates, lambda row: tuple(row.get(c) for c in cols)))
+
+    return [row for row in rows if id(row) in keep]
 
 
 def where_rows(rows, filters):
@@ -193,12 +243,15 @@ def write_csv(rows, path):
         writer.writerows(rows)
 
 
-def run(kernel, where=(), csv_path=None, all_columns=False, build="build"):
-    "Every design's results, as rows ready to print"
+def run(kernel, where=(), csv_path=None, all_columns=False, build="build", pareto_by=None):
+    "Every design's results, as rows ready to print, or only the frontier's with pareto_by"
     filters = dict(pair.split("=", 1) for pair in where)
 
-    design_key = KernelConfig.load(Kernel.find(kernel)).design_key
-    rows = sort_rows(where_rows(collect(Path(build, kernel), design_key), filters))
+    config = KernelConfig.load(Kernel.find(kernel))
+    rows = sort_rows(where_rows(collect(Path(build, kernel), config.design_key), filters))
+    if pareto_by:
+        rows = pareto_rows(rows, config.kernel_key, pareto_by)
+    rows = [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
 
     if not all_columns:
         rows = drop_empty_columns(rows)
