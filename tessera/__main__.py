@@ -70,9 +70,17 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, verb
 @click.option('--all-columns', is_flag=True, help='Show columns that hold nothing.')
 @click.option('--build', default=str(BUILD_DIR), type=click.Path(),
               help='Build directory to read, for keeping older runs aside.')
-def analyze_cmd(kernel, where, csv, all_columns, build):
+@click.option('--pareto', is_flag=True,
+              help='Only show designs no other design of their kernel_key beats on area and latency.')
+@click.option('--pareto-by', metavar='AXES',
+              help=f'Comma separated axes for --pareto, from {",".join(analyze.PARETO_AXES)}. Implies --pareto.')
+def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by):
     "Show what a sweep measured, one row per design"
-    rows = analyze.run(kernel, where, csv, all_columns, build)
+    axes = pareto_by.split(",") if pareto_by else ("area", "latency") if pareto else None
+    unknown = set(axes or ()) - set(analyze.PARETO_AXES)
+    if unknown:
+        raise click.BadParameter(f"unknown axes {sorted(unknown)}", param_hint="--pareto-by")
+    rows = analyze.run(kernel, where, csv, all_columns, build, axes)
 
     click.echo(analyze.table(rows))
     if rows:
