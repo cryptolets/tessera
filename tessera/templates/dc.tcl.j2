@@ -39,6 +39,7 @@ current_design {{ module }}
 link
 
 source {{ constraints_tcl }}
+source {{ timing_summary_tcl }}
 {% if combinational %}
 set_comb_constraints {{ period }} {{ io_delay }}
 {% else %}
@@ -71,6 +72,7 @@ report_timing -loop                                                         > {{
 report_power -hierarchy -analysis_effort high                               > {{ rpt }}/power.rpt
 report_qor                                                                  > {{ rpt }}/qor.rpt
 report_resources -hierarchy                                                 > {{ rpt }}/resources.rpt
+tessera_timing_summary {{ rpt }}/timing_summary.jsonl {{ n }} { {{ child_refs }} }
 {% endfor %}
 
 # The package carries the last pass, which is what later steps read

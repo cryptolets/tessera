@@ -1,3 +1,4 @@
+import json
 import logging
 import subprocess
 import time
@@ -8,7 +9,7 @@ from tessera.steps.base import Step
 from tessera.steps.catapult.package import update_manifest
 from tessera.steps.dc.codegen import gen_dc_tcl
 from tessera.steps.dc.select import select_designs
-from tessera.parser.metrics.dc import parse_dc_qor, parse_dc_power
+from tessera.parser.metrics.dc import parse_dc_qor, parse_dc_power, load_dc_timing, timing_brief
 from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
 from tessera.const import BUILD_DIR
@@ -27,6 +28,33 @@ def met_all(manifest, build_dir=BUILD_DIR):
     if False in verdicts:
         return False
     return None if None in verdicts else True
+
+
+def child_budgets(design):
+    "The period and port delay each linked child was built for, by its module name"
+    return {child.blackbox_module: {k: child.design.get(k) for k in ("period", "io_delay")}
+            for designs in design.deps.values() for child in designs.values()}
+
+
+def write_timing(design, run_inst):
+    """
+    Write reports/dc/timing_summary.json and a brief of it in the manifest:
+    per pass and path group, where the worst path spent its time
+    """
+    summary = load_dc_timing(design.build_dir, run_inst.sweep_flags["syn_passes"])
+    budgets = child_budgets(design)
+    for n, p in summary["passes"].items():
+        for error in p.get("errors", []):
+            logging.warning(f"Timing summary of {design.build_dir.name} pass {n}: {error}")
+        for child in p["children"].values():
+            child["budget"] = budgets.get(child.get("ref"))
+    path = design.build_dir / "reports" / "dc" / "timing_summary.json"
+    path.write_text(json.dumps(summary, indent=2) + "\n")
+
+    brief = timing_brief(summary)
+    for child in brief.get("children", {}).values():
+        child["budget"] = budgets.get(child["ref"])
+    update_manifest(design, timing_dc=brief)
 
 
 class DesignCompiler(Step):
@@ -72,4 +100,10 @@ class DesignCompiler(Step):
                 power_dc=parse_dc_power(design, module, passes)
             )
             update_manifest(design, met_all=met_all(manifest))
+            # The breakdown only explains the verdict, so a fault in it
+            # never fails a design DC built
+            try:
+                write_timing(design, run_inst)
+            except Exception:
+                logging.exception(f"No timing summary for {design_name}")
         return ok

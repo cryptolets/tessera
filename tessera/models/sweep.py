@@ -2,7 +2,10 @@
 Pydantic models for sweep files.
 """
 import logging
+import re
 from typing import Literal, Optional, Union, get_args
+
+import yaml
 from pydantic import BaseModel, model_validator, ConfigDict
 
 from tessera.const import ARB_FIELD, KERNELS_DIR
@@ -15,11 +18,48 @@ from tessera.models.config import RunConfig
 # does not derive one from its own settings
 DEP_SETTINGS = {"period", "io_delay", "use"}
 
+# A deps name is a kernel, or a kernel and a selector that picks the instances
+# whose params match, e.g. l0_int_cmul[cmul_output_type=cmul_output_lo]
+DEP_NAME = re.compile(r"(\w+)(?:\[([^\]]*)\])?$")
+DEP_KEY = re.compile(r"deps\.(\w+(?:\[[^\]]*\])?)\.(\w+)$")
+
+
+def parse_dep_name(name):
+    "A deps name as (kernel, selector params), or None if it is malformed"
+    match = DEP_NAME.match(name)
+    if not match:
+        return None
+    kernel, selector = match.groups()
+    if selector is None:
+        return kernel, {}
+    pairs = [p.split("=", 1) for p in selector.split(",")]
+    if not all(len(p) == 2 and p[0].strip() and p[1].strip() for p in pairs):
+        return None
+    params = {k.strip(): v.strip() for k, v in pairs}
+    return (kernel, params) if len(params) == len(pairs) else None
+
+
+def parse_dep_key(key):
+    "A flattened deps key as (kernel, selector params, setting)"
+    match = DEP_KEY.match(key)
+    parsed = parse_dep_name(match.group(1)) if match else None
+    if not parsed:
+        raise ValueError(f"{key}: not deps.<kernel>.<setting> "
+                         f"or deps.<kernel>[<param>=<value>,...].<setting>")
+    return (*parsed, match.group(2))
+
 
 def _check_kernel(block, kernel):
     # Kernel.find, without importing the kernel model, which imports this one
     if not any((level / kernel).is_dir() for level in KERNELS_DIR.iterdir()):
         raise ValueError(f"{block}: unknown kernel '{kernel}'")
+
+
+def _design_key(kernel):
+    "A kernel's design_key, read without the kernel model for the same reason"
+    path = next(level / kernel / "kernel.yaml" for level in KERNELS_DIR.iterdir()
+                if (level / kernel).is_dir())
+    return (yaml.safe_load(path.read_text()) or {}).get("design_key", [])
 
 
 def _check_directive_value(key, value, spec):
@@ -60,7 +100,10 @@ class Sweep(BaseModel):
 
     # Exact timing for one blackboxed child kernel, in ns, in place of the
     # ratios above, e.g. {l0_int_cmul: {period: [0.8], io_delay: [0.32]}},
-    # or a pinned built design, e.g. {l0_int_cmul: {use: ["<hash>"]}}
+    # or a pinned built design, e.g. {l0_int_cmul: {use: ["<hash>"]}}.
+    # A selector sets only the instances whose params match, and wins over
+    # the kernel-wide entry, e.g.
+    # {"l0_int_cmul[cmul_output_type=cmul_output_lo]": {io_delay: [0.25]}}
     deps: Optional[dict[str, dict[str, list[Union[str, float]]]]] = None
 
     # Catapult directives for one kernel, e.g. {l1_mod_mul: {CLOCK_OVERHEAD: [0]}}.
@@ -140,18 +183,27 @@ class Sweep(BaseModel):
 
     @model_validator(mode="after")
     def _check_deps(self):
-        for kernel, settings in (self.deps or {}).items():
+        for name, settings in (self.deps or {}).items():
+            parsed = parse_dep_name(name)
+            if not parsed:
+                raise ValueError(f"deps.{name}: not <kernel> or <kernel>[<param>=<value>,...]")
+            kernel, selector = parsed
             _check_kernel("deps", kernel)
+            # The schedule knows an instance only by its params
+            outside = set(selector) - set(_design_key(kernel))
+            if outside:
+                raise ValueError(f"deps.{name}: {', '.join(sorted(outside))} is not in the "
+                                 f"design_key of {kernel}, so it cannot pick an instance")
             unknown = set(settings) - DEP_SETTINGS
             if unknown:
-                raise ValueError(f"deps.{kernel}: unknown {', '.join(sorted(unknown))}, "
+                raise ValueError(f"deps.{name}: unknown {', '.join(sorted(unknown))}, "
                                  f"pick from: {', '.join(sorted(DEP_SETTINGS))}")
             if not all(isinstance(v, str) for v in settings.get("use", [])):
-                raise ValueError(f"deps.{kernel}.use: quote each hash or path, so YAML keeps it text")
+                raise ValueError(f"deps.{name}.use: quote each hash or path, so YAML keeps it text")
             if not all(isinstance(v, float) for k in ("period", "io_delay") for v in settings.get(k, [])):
-                raise ValueError(f"deps.{kernel}: period and io_delay are numbers in ns")
+                raise ValueError(f"deps.{name}: period and io_delay are numbers in ns")
             if "use" in settings and set(settings) & {"period", "io_delay"}:
-                raise ValueError(f"deps.{kernel}: a pinned design keeps its own timing, "
+                raise ValueError(f"deps.{name}: a pinned design keeps its own timing, "
                                  f"so use cannot go with period or io_delay")
         return self
 

@@ -68,7 +68,8 @@ def rate(passed, total):
     return f"{passed}/{total} ({100 * passed / total:.0f}%)"
 
 
-def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False):
+def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False,
+        designs=None):
     logging.info(f"Running Tessera")
     kernel_build_dir = Path(BUILD_DIR, kernel)
     flattened_sweep_path = kernel_build_dir / FLATTENED_SWEEP_FILE
@@ -110,11 +111,15 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
         logging.debug(f"  [{i}/{len(flattened_sweep)}] {design.get_name()}")
 
     # automatic dependency resolution and scheduling
-    schedule = get_schedule(kernel, flattened_sweep, sweep_flags)
+    schedule = get_schedule(kernel, flattened_sweep, sweep_flags, hashes=designs)
+    if designs:
+        logging.info(f"Building {len(schedule[-1][1])} of {len(flattened_sweep)} designs "
+                     f"of {kernel} (--designs)")
 
     # A C++ test runs the children's C++, so it needs neither their builds
-    # nor the blackbox headers that stand in for them
-    cpp_only = not has_stage("hls", frm, to)
+    # nor the blackbox headers that stand in for them. A run that starts
+    # after HLS, such as --only syn, still links the children it built.
+    cpp_only = STAGES.index(to) < STAGES.index("hls")
     if cpp_only:
         schedule = [(k, ds) for k, ds in schedule if k.name == kernel]
         for design in schedule[0][1]:
