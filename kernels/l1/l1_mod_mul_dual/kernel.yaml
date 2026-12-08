@@ -1,0 +1,12 @@
+# The parameters that change the hardware, which name a design's build directory
+design_key: [bitwidth, tech_type, period, io_delay, ii, dep_period_ratio, dep_io_ratio, fields,
+             q_type, rc_type, mred, mul_type, base_mul_width, kar_base_mul_width]
+
+# Of those, the ones that decide what this computes, so only designs that
+# could replace one another are compared
+kernel_key: [bitwidth, fields, q_type, rc_type]
+
+# Kernel specific Catapult state scripts
+states:
+  compile: |
+    directive set -PIPELINE_INIT_INTERVAL $ii
