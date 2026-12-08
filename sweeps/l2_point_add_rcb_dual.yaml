@@ -1,0 +1,33 @@
+sweep:
+  bitwidth: [255]         # fields sets the width to the widest field
+  fields: [[pallas_base, vesta_base]]   # curve_sel 0 picks the first curve, 1 the second
+  tech_type: [gf12_highperf]
+  period: [1.0]
+  ii: [1]
+  mul_type: [mul_kar]
+  base_mul_width: {255: [32]}
+  kar_base_mul_width: {255: [32]}
+  dep_period_ratio: [1.0]
+  dep_io_ratio: [0.45]
+
+  # fixed bakes each curve's constant into the hardware, var takes it as a port
+  q_type: [fixed_q, var_q]
+  rc_type: [fixed_rc, var_rc]
+  mred: [mred_mont]
+
+  catapult:
+    l2_point_add_rcb_dual: {RESET_CLEARS_ALL_REGS: ['no']}
+    l1_mod_mul_dual: {RESET_CLEARS_ALL_REGS: ['no']}
+    l1_mod_add: {RESET_CLEARS_ALL_REGS: ['no']}
+    l1_mod_sub: {RESET_CLEARS_ALL_REGS: ['no']}
+    l0_int_mul: {RESET_CLEARS_ALL_REGS: ['no']}
+    l0_int_cmul: {RESET_CLEARS_ALL_REGS: ['no']}
+
+flags:
+  num_test_samples: 200   # a wrong per-curve constant fails only some vectors
+  syn_sel: all
+  bb_syn_metrics: false
+  syn_passes: 1
+  blackbox:               # one shared modmul, adder and subtractor datapath for both curves
+    l2_point_add_rcb_dual: [l1_mod_mul_dual, l1_mod_add, l1_mod_sub]
+    l1_mod_mul_dual: [l0_int_mul, l0_int_cmul]
