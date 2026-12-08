@@ -112,6 +112,10 @@ class Sweep(BaseModel):
 
     # A named curve fixes n to its own bitwidth; arb_field follows n
     field: Optional[list[str]] = None
+
+    # Several named fields in one design, in the order FIELDS lists them,
+    # e.g. [[pallas_base, vesta_base]]. n follows the widest of them.
+    fields: Optional[list[list[str]]] = None
     mred: Optional[list[Literal["mred_mont", "mred_bar"]]] = None # montgomery or barrett reduction
 
     # fixed hardwires the const into the hardware, for mults, this uses a sometimes cheaper constant multiplier
@@ -227,6 +231,17 @@ class Sweep(BaseModel):
             for name in self.field:
                 if name not in valid:
                     raise ValueError(f"unknown field '{name}', pick from: {', '.join(sorted(valid))}")
+        if self.field and self.fields:
+            raise ValueError("a sweep sets field or fields, not both")
+        # arb_field follows n, which fields takes from the widest named field
+        curves = set(load_curves())
+        for names in self.fields or []:
+            if not names or len(set(names)) != len(names):
+                raise ValueError(f"fields {names}: give one or more fields, each once")
+            unknown = [n for n in names if n not in curves]
+            if unknown:
+                raise ValueError(f"fields {names}: unknown {', '.join(unknown)}, "
+                                 f"pick from: {', '.join(sorted(curves))}")
         return self
 
 class SweepFlags(BaseModel):

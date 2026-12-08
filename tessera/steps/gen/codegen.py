@@ -29,10 +29,11 @@ def gen_params_h(design, out_dir=None):
         # Constraints steer the tools, not the C++, so they stay out of params.h
         if param in HW_CONSTRAINTS_PARAMS or param == "io_delay" or param.startswith(("deps.", "catapult.", "flags.")):
             continue
-        if param in PARAMS_MAPPED_TO_STRUCT:
+        if param in PARAMS_MAPPED_TO_STRUCT or isinstance(value, list):
             # A struct ref becomes a type alias, e.g.
             # using CMUL_CONST = BN254_BASE::Q_PRIME
-            # Therefore its uses the "using" syntax
+            # and a list of fields one type, e.g.
+            # using FIELDS = field_list<PALLAS_BASE, VESTA_BASE>
             usings[norm_to_cpp_conv(param)] = norm_to_cpp_conv(value)
         else:
             # rest are define macros
@@ -45,6 +46,8 @@ def gen_params_h(design, out_dir=None):
         params=defines,
         usings=usings,
         structs=design.structs,
+        # Only a design with a list needs it, so the rest stay as they were
+        field_list=any(isinstance(v, list) for v in design.design.values()),
     )
 
 
@@ -60,6 +63,11 @@ def gen_kernel_top(design, kernel, combinational=False, out_dir=None):
     ports, args = [], []
     for param in kernel.impl_spec["run_params"]:
         if is_fixed(param["name"], design.design, kernel.config.coef_ports):
+            # Several fields have no one FIELD to read the constant from,
+            # so the impl gets a zero value and keeps its own per-field constants
+            if "field" not in design.design:
+                args.append("{}")
+                continue
             member = fixed_member(param["name"], design.design)
             args.append(f"FIELD::{member.upper()}::VALUE()")
             continue

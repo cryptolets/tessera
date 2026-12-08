@@ -26,8 +26,11 @@ def norm_to_py_conv(text):
 def norm_to_cpp_conv(value):
     """
     Python convention to C++
-    e.g. mred_mont -> MRED_MONT, a-b -> A::B, True -> 1, 254 -> 254
+    e.g. mred_mont -> MRED_MONT, a-b -> A::B, True -> 1, 254 -> 254,
+    [pallas_base, vesta_base] -> field_list<PALLAS_BASE, VESTA_BASE>
     """
+    if isinstance(value, list):
+        return f"field_list<{', '.join(str(norm_to_cpp_conv(v)) for v in value)}>"
     if isinstance(value, bool): # before int, a bool is an int
         return int(value)
     if isinstance(value, str):

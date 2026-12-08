@@ -39,20 +39,26 @@ def write_test_samples(design, kernel, run_inst):
     mod.generate(design, run_inst.sweep_flags)
 
 
-def get_q(design):
-    field = design.design["field"]
+def get_fields(design):
+    "The design's fields in FIELDS order, or its one field"
+    return list(design.design.get("fields") or [design.design["field"]])
+
+
+# field picks one of a design's fields; it defaults to the design's own field
+def get_q(design, field=None):
+    field = field or design.design["field"]
     return int(design.structs[field]["q"]["val"], 16)
 
 
-def get_rc(design):
-    field = design.design["field"]
+def get_rc(design, field=None):
+    field = field or design.design["field"]
     const = fixed_member("rc", design.design)
     return int(design.structs[field][const]["val"], 16)
 
 
-def get_coef(design, name):
+def get_coef(design, name, field=None):
     "A curve coefficient (a, d, k or b3), in the form the design multiplies by"
-    field = design.design["field"]
+    field = field or design.design["field"]
     const = fixed_member(name, design.design)
     return int(design.structs[field][const]["val"], 16)
 

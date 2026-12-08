@@ -17,6 +17,13 @@ SEED = 42
 ARB_COEFFS = {"a": "0", "b": "1", "d": "2"}
 
 
+def field_width(name):
+    "A field's bitwidth: a named curve's own, or the w in arb_field_<w>"
+    if name.startswith(ARB_FIELD):
+        return int(name.rsplit("_", 1)[1])
+    return load_curves()[name]["bitwidth"]
+
+
 @lru_cache
 def get_field(name):
     """

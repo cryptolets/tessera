@@ -2,6 +2,9 @@
 #define PARAMS_H
 
 #include <ac_int.h>
+{% if field_list %}
+#include "field_list.h"
+{% endif %}
 
 // Enums
 {% for name, value in enums.items() -%}

@@ -64,6 +64,9 @@ def collect(kernel_build_dir, design_key=None):
 
         row = {}
         for name, value in params.items():
+            # A list of fields, as the design's name spells it, so rows can be grouped
+            if isinstance(value, list):
+                value = ",".join(value)
             label, scale = COLUMNS.get(name, (name, 1))
             row[label] = value * scale if isinstance(value, (int, float)) else value
 

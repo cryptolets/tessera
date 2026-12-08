@@ -10,6 +10,10 @@ from tessera.models.kernel import Kernel
 from tessera.models.sweep import parse_dep_key
 from tessera.parser.cpp import live_instances
 from tessera.package import load_built
+from tessera.structs.field import field_width
+
+# Multiplier splits a child inherits, which must fit the child's own width
+SPLIT_PARAMS = ("base_mul_width", "kar_base_mul_width")
 
 
 def resolve_kernels(kernels, kernel_name, blackbox):
@@ -44,6 +48,7 @@ def own_deps(parent, child_kernel, params, matched=None):
     instance = {k: parent.design[k] for k in child_kernel.config.design_key
                 if k in parent.design}
     instance.update(params)
+    _fit_width(instance, params, parent)
 
     # Kernel-wide entries first, so a matching selector overrides them
     entries = sorted(((parse_dep_key(k), k, v) for k, v in parent.design.items()
@@ -78,6 +83,7 @@ def child_design(parent, params, child_kernel, own, below=()):
     design = {k: parent.design[k] for k in child_kernel.config.design_key
               if k in parent.design}
     design.update(params)
+    _fit_width(design, params, parent)
 
     for param in HW_CONSTRAINTS_PARAMS:
         design[param] = parent.design[param]
@@ -110,11 +116,29 @@ def child_design(parent, params, child_kernel, own, below=()):
 
     child = Design(design)
     # The parent already holds the structs the child's refs point at
-    for param in PARAMS_MAPPED_TO_STRUCT:
-        root = design.get(param, "").split("-")[0]
+    roots = [design.get(param, "").split("-")[0] for param in PARAMS_MAPPED_TO_STRUCT]
+    for root in roots + design.get("fields", []):
         if root in parent.structs:
             child.structs[root] = parent.structs[root]
     return child
+
+
+def _fit_width(design, params, parent):
+    """
+    A child on another field than its parent, as in a parent with several
+    fields, takes its bitwidth from its own field. An inherited split wider
+    than that is cut to it. A template argument is what the parent
+    instantiates, so it is never changed.
+    """
+    fields = [design["field"]] if "field" in design else design.get("fields", [])
+    if not fields or "bitwidth" not in design or "bitwidth" in params:
+        return
+    design["bitwidth"] = max(map(field_width, fields))
+    if design["bitwidth"] >= parent.design["bitwidth"]:
+        return
+    for param in SPLIT_PARAMS:
+        if param in design and param not in params:
+            design[param] = min(design[param], design["bitwidth"])
 
 
 def pinned_child(parent, child_kernel, ref, params):

@@ -55,6 +55,10 @@ def pareto_frontier(rows, mode):
     return best[:1] if len(best) < 2 else [best[0], best[-1]]
 
 
+def _hashable(value):
+    return tuple(value) if isinstance(value, list) else value
+
+
 def select_rows(rows, mode, kernel_key):
     """
     Select the rows worth synthesizing.
@@ -63,7 +67,9 @@ def select_rows(rows, mode, kernel_key):
 
     units = {}
     for row in rows:
-        units.setdefault(tuple(row["design"].design.get(k) for k in kernel_key), []).append(row)
+        # A list, such as fields, is not hashable, so it is keyed as a tuple
+        key = tuple(_hashable(row["design"].design.get(k)) for k in kernel_key)
+        units.setdefault(key, []).append(row)
 
     return [row for unit in units.values() for row in pareto_frontier(unit, mode)]
 

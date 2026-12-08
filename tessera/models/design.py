@@ -37,6 +37,7 @@ class Design:
         # cmul_const: "bn254_base-q_prime" only needs bn254_base loaded.
         roots = [self.design[p].split("-")[0]
                  for p in PARAMS_MAPPED_TO_STRUCT if p in self.design]
+        roots += self.design.get("fields", [])
 
         # Plus extra fields the kernel's impl names directly (kernel.yaml).
         # A struct handed down by the parent design is already here.
@@ -87,7 +88,12 @@ class Design:
             if key not in self.design:
                 continue
             value = self.design[key]
-            parts.append(f"{key}_{int(value) if isinstance(value, bool) else value}")
+            if isinstance(value, bool):
+                value = int(value)
+            elif isinstance(value, list):
+                # Ordered: the order is the FIELDS index
+                value = ",".join(value)
+            parts.append(f"{key}_{value}")
         return "__".join(parts)
 
     def get_hash(self, design_key=None):

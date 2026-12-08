@@ -8,6 +8,8 @@ def tcl_type(value):
         return int(value)
     if isinstance(value, str):
         return f'"{value}"'
+    if isinstance(value, list):
+        return "{" + " ".join(map(str, value)) + "}"
     return value
 
 
