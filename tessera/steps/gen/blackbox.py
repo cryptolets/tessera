@@ -63,6 +63,11 @@ def gen_blackbox_headers(design, run_inst):
         child_kernel = None
         
         for child_design in child_designs.values():
+            # Catapult rejects ac_channel ports on an ac_blackbox with an unclear CIN-281 error
+            if child_design.kernel.streams:
+                raise ValueError(
+                    f"cannot blackbox '{child_name}': ac_channel ports are not supported by ac_blackbox"
+                )
             package_dir = child_design.build_dir / "package"
             if not (package_dir / "manifest.yaml").exists():
                 continue

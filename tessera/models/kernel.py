@@ -19,8 +19,15 @@ class KernelConfig(BaseModel):
     fields: list[str] = [] # Fields the impl names directly, beyond the design's own
     structs: dict[str, dict] = {} # Structs the kernel defines itself
     force_combinational: bool = False # Skip the latency check, build as one combinational block
+    force_sequential: bool = False # Skip the latency check, keep the sequential build
     coef_ports: list[str] = [] # Ports that are curve coefficients, fixed or ports by coef_type
 
+
+    @model_validator(mode="after")
+    def _one_build_is_forced(self):
+        if self.force_combinational and self.force_sequential:
+            raise ValueError("force_combinational and force_sequential cannot both be true")
+        return self
 
     @model_validator(mode="after")
     def _coef_ports_have_a_fixed_value(self):
@@ -51,6 +58,10 @@ class Kernel:
         self.impl_spec = parse_header(self.path / "impl" / f"{name}_impl.h")
         self.config = KernelConfig.load(self.path)
         self.blackbox = [] # set per run from the sweep's flags.blackbox
+        # Channel ports rule out a combinational CCORE (ASM-18) and an ac_blackbox (CIN-281)
+        self.streams = any("ac_channel" in p["text"] for p in self.impl_spec["run_params"])
+        if self.streams and self.config.force_combinational:
+            raise ValueError(f"{name}: a kernel with ac_channel ports cannot be force_combinational")
 
     @staticmethod
     def find(name):

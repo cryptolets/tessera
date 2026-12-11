@@ -22,6 +22,8 @@ SAMPLES_PATH = Path("test/samples.csv") # path to the samples file
 GOLDENS_PATH = Path("test/goldens.csv") # path to the goldens file
 
 COMB_MARK = Path("reports") / "combinational"
+# Catapult exits with 2 on a failed compile, so the latency check uses its own code
+COMB_CHK_EXIT = 10
 DONE_DIR = "done"
 
 ARB_FIELD = "arb_field" # arbitrary prime field, not tied to any curve

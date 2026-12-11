@@ -38,6 +38,38 @@ void run_tb(
 }
 
 
+void run_tb_stream(
+  csv_t (*run_per_test)(csv_t& test_rows),
+  string samples_file,
+  string output_file
+) {
+  csv_t samples;
+  csv_t samples_out;
+
+  if (ReadCSV_Samples(samples_file, samples) < 0) {
+    cerr << __FILE__ << ":" << __LINE__ << " - Failed to read input samples" << endl;
+    return;
+  }
+
+  size_t i = 0;
+  while (i < samples.size()) {
+    string id = samples[i][0];
+    csv_t test_rows;
+    for (; i < samples.size() && samples[i][0] == id; i++)
+      test_rows.push_back(vector<string>(samples[i].begin() + 1, samples[i].end()));
+
+    for (auto &row : run_per_test(test_rows)) {
+      row.insert(row.begin(), id);
+      samples_out.push_back(row);
+    }
+  }
+
+  WriteCSV_Samples(output_file, samples_out);
+
+  cout << __FILE__ << ":" << __LINE__ << " - End of testbench." << endl;
+}
+
+
 // Reads testbench sample data from a CSV file formatted as
 //   i0,i1,i2, ...
 // Values are returned in the vector passed by reference.

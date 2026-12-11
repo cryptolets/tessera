@@ -34,9 +34,9 @@ if {[info exists catapult_directives({{ state.name }})]} {
 go {{ state.name }}
 {% if state.save_table %}save_table [file join $design_build_dir reports metrics.csv]
 {% endif %}
-{% if state.name == "schedule" %}# A kernel that schedules in one cycle holds no state, so it is worth
-# rebuilding as a combinational CCORE. Anything else continues as it is.
-if {$comb_chk && [latency_is_one $design_build_dir]} { exit 2 }
+{% if state.name == "schedule" %}# A kernel that schedules in one cycle is worth rebuilding as a combinational
+# CCORE. Gen turns this off for channel kernels and force_sequential ones.
+if {$comb_chk && [latency_is_one $design_build_dir]} { exit {{ comb_chk_exit }} }
 {% endif %}
 project save
 {% endfor %}

@@ -10,7 +10,7 @@ from tessera.parser.common import norm_to_cpp_conv, strip_tmpl_prefix
 from tessera.models.common import load_catapult_directives
 from tessera.models.design import PARAMS_MAPPED_TO_STRUCT
 from tessera.models.ports import is_fixed, fixed_member
-from tessera.const import CATAPULT_STATES, DWARE_DIR, HW_CONSTRAINTS_PARAMS, KERNELS_DIR
+from tessera.const import CATAPULT_STATES, COMB_CHK_EXIT, DWARE_DIR, HW_CONSTRAINTS_PARAMS, KERNELS_DIR
 
 # Catapult states that save the table to a file
 SAVE_TABLE_STATES = {"schedule", "dpfsm", "extract"}
@@ -199,6 +199,7 @@ def gen_catapult_kernel_tcl(flags, kernel, run_inst):
         root_dir=run_inst.root_dir,
         kernel_name=kernel.name,
         dware_dir=DWARE_DIR,
+        comb_chk_exit=COMB_CHK_EXIT,
         catapult_util_tcl=(tcl_dir / 'util.tcl').resolve(),
         catapult_init_tcl=(tcl_dir / 'init.tcl').resolve(),
         catapult_verify_tcl=(tcl_dir / 'verify.tcl').resolve(),

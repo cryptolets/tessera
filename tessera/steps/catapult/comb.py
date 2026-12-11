@@ -1,9 +1,7 @@
 import subprocess
 from pathlib import Path
 
-from tessera.const import COMB_MARK
-
-COMB_CHK_EXIT = 2
+from tessera.const import COMB_CHK_EXIT, COMB_MARK
 
 
 def is_combinational(design_build_dir):

@@ -30,6 +30,15 @@ void run_tb(
     string output_file
 );
 
+// Streaming mode: column 0 of each row is a test id, and the rows of one test are
+// next to each other. run_per_test gets a test's rows without the id and returns
+// any number of output rows; the id is put back in front of each.
+void run_tb_stream(
+    csv_t (*run_per_test)(csv_t& test_rows),
+    string samples_file,
+    string output_file
+);
+
 int ReadCSV_Samples(string filename, csv_t &samples);
 bool WriteCSV_Samples(string oFileName, csv_t &samples);
 

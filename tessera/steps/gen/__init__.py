@@ -43,5 +43,7 @@ class Generate(Step):
         gen_params_h(design)
         gen_kernel_top(design, kernel)
         design.blackboxed = gen_blackbox_headers(design, run_inst) if design.uses_blackboxes else True
-        gen_catapult_design_tcl(design, kernel, comb_chk=True)
+        # A stateful or channel kernel must stay sequential, so it skips the latency check
+        comb_chk = not (kernel.config.force_sequential or kernel.streams)
+        gen_catapult_design_tcl(design, kernel, comb_chk=comb_chk)
         return True # success

@@ -19,6 +19,53 @@ Tessera runs the generator during the `gen` stage. It writes the inputs and gold
 
 For a new kernel, [Writing Kernels](writing-kernels.md#add-samples-and-a-testbench) shows how to implement the generator and testbench. Existing kernels already provide this setup.
 
+## Streaming and stateful kernels
+
+The `run_tb` testbench function makes a new design for each sample row. Thus it cannot test a kernel that keeps state between calls, or a kernel that reads N inputs and writes M outputs. Use `run_tb_stream` for these kernels. [Writing Kernels](writing-kernels.md#write-a-streaming-or-stateful-kernel) explains these kernels.
+
+### Sample format
+
+Column 0 of each row in `samples.csv` and `goldens.csv` is a test id. The rows of one test are next to each other. A test can have a different number of input rows and golden rows. This example is for a kernel that writes one sum for each 2 inputs:
+
+```text
+samples.csv       goldens.csv
+i0,i1             o0,o1
+0,10              0,30
+0,20              0,70
+0,30              1,11
+0,40
+1,5
+1,6
+```
+
+`run_tb_stream` reads the rows of one test and removes the test id. It gives these rows to your function in one call. Your function returns the output rows of that test. `run_tb_stream` puts the test id in front of each output row and writes the rows to the output file.
+
+### Testbench
+
+Declare the design and its channels as `static`. They then stay the same for all tests, as the one RTL design does. This example writes all input rows of a test to the input channel. Then it calls the design until the input channel is empty:
+
+```cpp
+csv_t run_per_test(csv_t& rows) {
+  static ac_channel<ac_int<BITWIDTH, false> > x;
+  static ac_channel<ac_int<BITWIDTH + 3, false> > z;
+  static CCS_DESIGN(l1_demo_sum_top) dut;
+
+  for (auto &r : rows) x.write(parse_ac_int<BITWIDTH>(r[0]));
+  while (x.available(1)) dut.run(x, z);
+
+  csv_t out;
+  while (z.available(1)) out.push_back({z.read().to_string(AC_DEC)});
+  return out;
+}
+
+CCS_MAIN(int argc, char** argv) {
+  run_tb_stream(run_per_test, argv[1], argv[2]); // samples_file, output_file
+  CCS_RETURN(0);
+}
+```
+
+The design gets one reset at the start of the RTL simulation. It does not get a reset between tests. Thus the kernel must clear its own state at the end of each test.
+
 ## C++ verification
 
 C++ verification checks the configured implementation before RTL generation. After [setup](../README.md#install), run this command from the repository root:
