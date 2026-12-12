@@ -92,7 +92,8 @@ def collect(kernel_build_dir, design_key=None):
 
         # The last step that finished, so a design a run skipped or failed shows
         done = manifest_path.parent.parent / DONE_DIR
-        row["done"] = next((s for s in reversed(STEP_ORDER) if (done / f"{s}.done").exists()), None)
+        steps = [s for s in STEP_ORDER if (done / f"{s}.done").exists()]
+        row["done"] = steps[-1] if steps else None
 
         # Whether the netlist still computes what the design says it does
         gls = manifest.get("gls")
@@ -104,7 +105,9 @@ def collect(kernel_build_dir, design_key=None):
             measured = manifest.get(key)
             row[label] = measured["total"] * scale if measured else None
 
-        # Kept for --pareto and dropped before showing, as the table never had them
+        # Kept for --pareto and --json and dropped before showing, as the table never had them
+        row["_design"] = manifest_path.parent.parent.name
+        row["_steps"] = steps
         row["_latency_dc"] = cycles * period if cycles else manifest.get("delay_dc")
         row["_met_hls"] = catapult_met(manifest)
         row["_failed_dc"] = False in (manifest.get("met_dc"), manifest.get("met_all"))
@@ -246,15 +249,20 @@ def write_csv(rows, path):
         writer.writerows(rows)
 
 
-def run(kernel, where=(), csv_path=None, all_columns=False, build="build", pareto_by=None):
-    "Every design's results, as rows ready to print, or only the frontier's with pareto_by"
+def run(kernel, where=(), csv_path=None, all_columns=False, build="build", pareto_by=None,
+        details=False):
+    """
+    Every design's results, as rows ready to print, or only the frontier's with
+    pareto_by. details adds each design's hash and the steps it finished.
+    """
     filters = dict(pair.split("=", 1) for pair in where)
 
     config = KernelConfig.load(Kernel.find(kernel))
     rows = sort_rows(where_rows(collect(Path(build, kernel), config.design_key), filters))
     if pareto_by:
         rows = pareto_rows(rows, config.kernel_key, pareto_by)
-    rows = [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
+    rows = [{**({"design": row["_design"], "steps_done": row["_steps"]} if details else {}),
+             **{k: v for k, v in row.items() if not k.startswith("_")}} for row in rows]
 
     if not all_columns:
         rows = drop_empty_columns(rows)

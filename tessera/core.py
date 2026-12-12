@@ -48,7 +48,7 @@ def wait_for_license(step, run):
 
 
 def run_step(step, designs, kernel, run):
-    "Pool one step over a kernel's designs, and report how many passed"
+    "Pool one step over a kernel's designs, and return the ones that failed"
 
     # If a step doesn't support multi-threading it uses 1 thread per worker
     # Instead of hogging multiple threads per worker.
@@ -59,7 +59,7 @@ def run_step(step, designs, kernel, run):
         if not available:
             logging.error(f"No {step.name} license after {LICENSE_WAIT_S // 60} min, "
                           f"skipping {len(designs)} designs. Rerun with --resume.")
-            return 0, len(designs)
+            return designs
         if available < workers:
             logging.warning(f"Not enough {step.name} licenses available, "
                             f"using {available} workers")
@@ -77,7 +77,7 @@ def run_step(step, designs, kernel, run):
     passed, total = sum(bool(r) for r in results), len(results)
     if total:
         logging.info(f"{step.name} Success Rate: {rate(passed, total)}")
-    return passed, total
+    return [d for d, ok in zip(designs, results) if not ok]
 
 
 def rate(passed, total):
@@ -92,7 +92,9 @@ def stop_on_signal(signum, frame):
 
 
 def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False,
-        designs=None):
+        designs=None, *, record):
+    "Build the sweep, adding each step's counts and failed designs to record"
+    record.update(steps=[], failed=[])
     logging.info(f"Running Tessera")
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop_on_signal)
@@ -196,7 +198,19 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
         for step in steps_to_run:
             step.setup(cur_kernel, cur_designs, run_inst)
             designs = step.designs(cur_designs, cur_kernel, run_inst)
-            summary[cur_kernel.name, step.name] = run_step(step, designs, cur_kernel, run_inst)
+            failed = run_step(step, designs, cur_kernel, run_inst)
+            summary[cur_kernel.name, step.name] = len(designs) - len(failed), len(designs)
+            record["steps"].append({
+                "kernel": cur_kernel.name, "step": step.name,
+                "passed": len(designs) - len(failed), "failed": len(failed),
+                "reused": sum(step.is_done(d) for d in cur_designs if d not in designs),
+            })
+            for design in failed:
+                code, log = step.tool_runs.get(design.build_dir, (None, None))
+                record["failed"].append({
+                    "kernel": cur_kernel.name, "design": design.build_dir.name,
+                    "step": step.name, "exit_code": code, "log": log and str(log),
+                })
 
     stop.set()
 

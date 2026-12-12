@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -48,20 +49,33 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, desi
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    log_file = logging.FileHandler(RUNS_DIR / f"run_{datetime.now():%Y%m%d_%H%M%S}.log")
+    start = datetime.now()
+    run_path = RUNS_DIR / f"run_{start:%Y%m%d_%H%M%S}"
+    log_file = logging.FileHandler(run_path.with_suffix(".log"))
     log_file.setFormatter(LOG_FORMAT)
     logging.getLogger().addHandler(log_file)
-    ok = core.run(
-        kernel=kernel,
-        threads=threads,
-        threads_per_process=threads_per_process,
-        sweep=sweep,
-        frm=frm,
-        to=to,
-        only=only,
-        resume=resume,
-        designs=[h.strip() for h in designs.split(",") if h.strip()] if designs else None,
-    )
+
+    # Written even when the run stops early, so results never need the log scraped;
+    # ok stays false when the run raised before it finished
+    record = {"command": ["tessera", *sys.argv[1:]], "start": start.isoformat(timespec="seconds"),
+              "end": None, "ok": False}
+    ok = False
+    try:
+        ok = core.run(
+            kernel=kernel,
+            threads=threads,
+            threads_per_process=threads_per_process,
+            sweep=sweep,
+            frm=frm,
+            to=to,
+            only=only,
+            resume=resume,
+            designs=[h.strip() for h in designs.split(",") if h.strip()] if designs else None,
+            record=record,
+        )
+    finally:
+        record.update(end=datetime.now().isoformat(timespec="seconds"), ok=ok)
+        run_path.with_suffix(".json").write_text(json.dumps(record, indent=2) + "\n")
     # A failed design shows in the exit code, not only in the log
     if not ok:
         sys.exit(1)
@@ -78,19 +92,25 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, desi
               help='Only show designs no other design of their kernel_key beats on area and latency.')
 @click.option('--pareto-by', metavar='AXES',
               help=f'Comma separated axes for --pareto, from {",".join(analyze.PARETO_AXES)}. Implies --pareto.')
-def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by):
+@click.option('--json', 'as_json', is_flag=True,
+              help="Print the rows as JSON, with each design's hash and finished steps.")
+def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by, as_json):
     "Show what a sweep measured, one row per design"
     axes = pareto_by.split(",") if pareto_by else ("area", "latency") if pareto else None
     unknown = set(axes or ()) - set(analyze.PARETO_AXES)
     if unknown:
         raise click.BadParameter(f"unknown axes {sorted(unknown)}", param_hint="--pareto-by")
-    rows = analyze.run(kernel, where, csv, all_columns, build, axes)
+    rows = analyze.run(kernel, where, csv, all_columns, build, axes, details=as_json)
 
-    click.echo(analyze.table(rows))
-    if rows:
-        click.echo(f"\n{len(rows)} design{'s' if len(rows) > 1 else ''}")
+    # Only the JSON goes to stdout, so it parses as it is
+    if as_json:
+        click.echo(json.dumps(rows, indent=2))
+    else:
+        click.echo(analyze.table(rows))
+        if rows:
+            click.echo(f"\n{len(rows)} design{'s' if len(rows) > 1 else ''}")
     if csv:
-        click.echo(f"CSV written to {csv}")
+        click.echo(f"CSV written to {csv}", err=as_json)
 
 
 @app.command()

@@ -36,6 +36,14 @@ Use column names in filters. Repeat `-w` to require several matches. To export t
 tessera analyze l1_mod_add -w period=1.0 -w ii=1 --csv results.csv
 ```
 
+To read the same selection from a script, print it as JSON:
+
+```bash
+tessera analyze l1_mod_add -w period=1.0 --json
+```
+
+Each JSON row has the table columns, the design hash (`design`), and the steps that the design completed (`steps_done`). Only the JSON goes to standard output. Logs go to standard error.
+
 For other display and build-directory options, see `tessera analyze --help`.
 
 ## Select designs for synthesis

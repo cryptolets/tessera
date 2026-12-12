@@ -16,6 +16,27 @@ tessera analyze l1_mod_add
 
 Each run writes a log under `build/runs/`. The final summary reports a success count for each execution step. Individual tool logs are under `build/<kernel>/<hash>/logs/`.
 
+Each run also writes a record, `build/runs/run_<timestamp>.json`, next to its log. Scripts and AI agents can read the run results from this JSON file, so they do not have to parse the log text. The record holds the command, the start and end times, and `ok`. For each kernel and step, it gives the number of designs that passed, failed, or were reused from an earlier run. For each failed design, it gives the step, the tool exit code, and the tool log path. The exit code and log path are `null` when the step failed without a tool error, for example after a Python exception. In that case, read the run log.
+
+This example record is from a run where one design failed in the `hls` step, which also runs the RTL simulation:
+
+```json
+{
+  "command": ["tessera", "run", "l1_mod_add", "-s", "sweeps/quick_start_l1_mod_add.yaml", "--to", "rtl"],
+  "start": "2026-12-12T09:30:00",
+  "end": "2026-12-12T09:41:12",
+  "ok": false,
+  "steps": [
+    {"kernel": "l1_mod_add", "step": "gen", "passed": 3, "failed": 0, "reused": 0},
+    {"kernel": "l1_mod_add", "step": "hls", "passed": 2, "failed": 1, "reused": 0}
+  ],
+  "failed": [
+    {"kernel": "l1_mod_add", "design": "a5f2908658c5ca2d", "step": "hls",
+     "exit_code": 1, "log": "build/l1_mod_add/a5f2908658c5ca2d/logs/catapult.tessera.log"}
+  ]
+}
+```
+
 ## Select stages
 
 After the RTL build, run logic synthesis to map the design to your ASIC cell library:

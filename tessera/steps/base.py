@@ -36,6 +36,8 @@ class Step:
     def __init__(self):
         self.stages = list(self.stages) or [self.name]
         self.prev = None # the step before this one, set by the pipeline
+        # build_dir -> (exit code, log path) of the last tool run, for the run record
+        self.tool_runs = {}
 
     def licenses_per_job(self, run_inst):
         "Licenses one job checks out, per feature; a feature left out takes 1"
@@ -58,6 +60,7 @@ class Step:
             with log_path.open("w") as log:
                 code = run_with_timeout(cmd, log, cwd=cwd, env=env, label=label,
                                         timeout_min=conf.timeouts_min.get(self.name))
+            self.tool_runs[design.build_dir] = (code, log_path)
             # A timeout or a kill is final, whatever the log says
             if code == TIMEOUT_EXIT or code < 0 or passed(code, log_path):
                 return code
