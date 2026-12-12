@@ -5,6 +5,8 @@
 #include "params.h"
 #include "l0_int_mul_sb.h"
 #include "l0_int_mul_kar.h"
+#include "l0_int_mul_impl.h"
+#include "word_helper.h"
 
 // Squaring combined with Karatsuba Decomposition
 template<int _BITWIDTH, int _MUL_TYPE, int _BASE_MUL_WIDTH, int _KAR_BASE_MUL_WIDTH>
@@ -49,14 +51,22 @@ ac_int<2*_BITWIDTH, false> l0_int_sq_gen(
 template<int _BITWIDTH,
          int _MUL_TYPE = MUL_TYPE,
          int _BASE_MUL_WIDTH = BASE_MUL_WIDTH,
-         int _KAR_BASE_MUL_WIDTH = KAR_BASE_MUL_WIDTH>
+         int _KAR_BASE_MUL_WIDTH = KAR_BASE_MUL_WIDTH,
+         int _WORD_WIDTH = word_width_for(_BITWIDTH)>
 class l0_int_sq_impl {
 public:
     void run(
         const ac_int<_BITWIDTH, false> x,
         ac_int<2*_BITWIDTH, false> &z
     ) {
-        z = l0_int_sq_gen<_BITWIDTH,_MUL_TYPE,_BASE_MUL_WIDTH,_KAR_BASE_MUL_WIDTH>(x);
+        if constexpr (_WORD_WIDTH) {
+            // Word-serial squaring is a word-serial multiply of x by itself
+            l0_int_mul_impl<_WORD_WIDTH, MUL_OUTPUT_FULL, _MUL_TYPE,
+                            _BASE_MUL_WIDTH, _KAR_BASE_MUL_WIDTH, 0> word_mul;
+            z = l0_int_mul_mw<_BITWIDTH, _BITWIDTH, _WORD_WIDTH>(x, x, word_mul);
+        } else {
+            z = l0_int_sq_gen<_BITWIDTH,_MUL_TYPE,_BASE_MUL_WIDTH,_KAR_BASE_MUL_WIDTH>(x);
+        }
     }
 };
 

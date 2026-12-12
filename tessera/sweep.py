@@ -47,7 +47,23 @@ def drop_default_deps(design):
             del design[key]
 
 
-DERIVATIONS = [derive_field_width, drop_default_deps]
+def derive_word_width(design):
+    """
+    Full width is the default, so naming it must not make a new design.
+    A word-serial loop is never pipelined, so ii does not change it.
+    """
+    if "word_width" not in design:
+        return
+    word_width, bitwidth = design["word_width"], design["bitwidth"]
+    if word_width is not None and not 1 < word_width <= bitwidth:
+        raise ValueError(f"word_width {word_width} must be > 1 and <= bitwidth {bitwidth}")
+    if word_width in (None, bitwidth):
+        del design["word_width"]
+    else:
+        design.pop("ii", None)
+
+
+DERIVATIONS = [derive_field_width, drop_default_deps, derive_word_width]
 
 # --- filters: (design) -> reason to skip, or None to keep ---
 

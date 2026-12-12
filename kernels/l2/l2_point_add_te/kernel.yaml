@@ -13,4 +13,4 @@ coef_ports: [a, d, k]
 # Kernel specific Catapult state scripts
 states:
   compile: |
-    directive set -PIPELINE_INIT_INTERVAL $ii
+    set_ii

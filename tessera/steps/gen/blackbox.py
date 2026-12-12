@@ -81,8 +81,10 @@ def gen_blackbox_headers(design, run_inst):
                 wrapper = wrap_sequential(child_design.blackbox_module, manifest["ports"])
                 (wrapper_dir / f"{child_design.blackbox_module}_wrapper.v").write_text(wrapper)
 
+            # A full-width design leaves out word_width, which C++ spells 0
+            params = {"word_width": 0, **child_design.design}
             tmpl_params = [{"name": f"_{p['name'].upper()}", "type": p["type"],
-                            "value": norm_to_cpp_conv(child_design.design[p["name"]])}
+                            "value": norm_to_cpp_conv(params[p["name"]])}
                            for p in child_kernel.impl_spec["tmpl_params"]]
                            
             run_param_names = {p["name"] for p in child_kernel.impl_spec["run_params"]}

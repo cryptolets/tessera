@@ -11,6 +11,7 @@ from tessera.models.sweep import parse_dep_key
 from tessera.parser.cpp import live_instances
 from tessera.package import load_built
 from tessera.structs.field import field_width
+from tessera.sweep import derive_word_width
 
 # Multiplier splits a child inherits, which must fit the child's own width
 SPLIT_PARAMS = ("base_mul_width", "kar_base_mul_width")
@@ -88,8 +89,11 @@ def child_design(parent, params, child_kernel, own, below=()):
     design.update(params)
     _fit_width(design, params, parent)
 
+    # A word-serial parent has no ii to pass on
     for param in HW_CONSTRAINTS_PARAMS:
-        design[param] = parent.design[param]
+        if param in parent.design:
+            design[param] = parent.design[param]
+    derive_word_width(design)
 
     deps = {k: v for k, v in parent.design.items() if k.startswith("deps.")}
 

@@ -152,6 +152,9 @@ def template_params(children, ref):
             params[name] = enums[value] if enums else value
         elif die.tag == "DW_TAG_template_type_param":
             params[name] = type_param(ref(die, "DW_AT_type"), ref)
+    # C++ spells full width as word_width 0, which a design leaves out
+    if params.get("word_width") == 0:
+        del params["word_width"]
     return params
 
 

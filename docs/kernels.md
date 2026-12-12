@@ -2,14 +2,14 @@
 
 | Level | Kernel | Variants | Status |
 |---|---|---|---|
-| `l0` | [Integer addition](../kernels/l0/l0_int_add/README.md) | - | Done |
-| `l0` | [Integer subtraction](../kernels/l0/l0_int_sub/README.md) | - | Done |
-| `l0` | [Integer multiplication](../kernels/l0/l0_int_mul/README.md) | Native, schoolbook, Karatsuba. | Done |
-| `l0` | [Integer squaring](../kernels/l0/l0_int_sq/README.md) | Native, schoolbook, recursive squaring with Karatsuba. | Done |
+| `l0` | [Integer addition](../kernels/l0/l0_int_add/README.md) | Multi-word. | Done |
+| `l0` | [Integer subtraction](../kernels/l0/l0_int_sub/README.md) | Multi-word. | Done |
+| `l0` | [Integer multiplication](../kernels/l0/l0_int_mul/README.md) | Native, schoolbook, Karatsuba, multi-word. | Done |
+| `l0` | [Integer squaring](../kernels/l0/l0_int_sq/README.md) | Native, schoolbook, recursive squaring with Karatsuba, multi-word. | Done |
 | `l0` | [Constant multiplication](../kernels/l0/l0_int_cmul/README.md) | - | Done |
-| `l1` | [Modular addition](../kernels/l1/l1_mod_add/README.md) | - | Done |
-| `l1` | [Modular subtraction](../kernels/l1/l1_mod_sub/README.md) | - | Done |
-| `l1` | [Modular multiplication](../kernels/l1/l1_mod_mul/README.md) | Montgomery, Barrett. | Done |
+| `l1` | [Modular addition](../kernels/l1/l1_mod_add/README.md) | Multi-word. | Done |
+| `l1` | [Modular subtraction](../kernels/l1/l1_mod_sub/README.md) | Multi-word. | Done |
+| `l1` | [Modular multiplication](../kernels/l1/l1_mod_mul/README.md) | Montgomery, Barrett, multi-word. | Done |
 | `l1` | [Modular constant multiplication](../kernels/l1/l1_mod_cmul/README.md) | Montgomery, Barrett. | Done |
 | `l1` | Modular inversion | - | - |
 | `l2` | Point addition | [Short Weierstrass](../kernels/l2/l2_point_add_sw/README.md) | Done |

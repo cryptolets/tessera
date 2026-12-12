@@ -118,6 +118,10 @@ class Sweep(BaseModel):
     fields: Optional[list[list[str]]] = None
     mred: Optional[list[Literal["mred_mont", "mred_bar"]]] = None # montgomery or barrett reduction
 
+    # Loop over words of this width rather than the whole operand. null, or
+    # the bitwidth itself, is full width.
+    word_width: Optional[list[Optional[int]]] = None
+
     # fixed hardwires the const into the hardware, for mults, this uses a sometimes cheaper constant multiplier
     q_type: Optional[list[Literal["fixed_q", "var_q"]]] = None # modulus prime q
 

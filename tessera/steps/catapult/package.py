@@ -66,12 +66,10 @@ def write_package(design, kernel, combinational):
     if sdc.exists():
         (package_dir / f"{kernel.name}.sdc").write_text(sdc.read_text())
 
-    modules = parse_verilog(rtl)
-
     # For combinational kernels we use the module which is named after the kernel
     # For sequential kernels we use the last/top module
-    module = kernel.name if combinational else modules[-1]["name"]
-    ports = next(m["ports"] for m in modules if m["name"] == module)
+    modules = parse_verilog(rtl, kernel.name if combinational else None)
+    module, ports = next((m["name"], m["ports"]) for m in modules if "ports" in m)
 
     # A CCORE reports its own row in the BOM, apart from the wrapper's totals
     if combinational:

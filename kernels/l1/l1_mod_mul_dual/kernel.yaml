@@ -9,4 +9,4 @@ kernel_key: [bitwidth, fields, q_type, rc_type]
 # Kernel specific Catapult state scripts
 states:
   compile: |
-    directive set -PIPELINE_INIT_INTERVAL $ii
+    set_ii

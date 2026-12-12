@@ -37,10 +37,10 @@ design_key: [bitwidth, tech_type, period, io_delay, ii]
 kernel_key: [bitwidth]
 states:
   compile: |
-    directive set -PIPELINE_INIT_INTERVAL $ii
+    set_ii
 ```
 
-`design_key` names parameters that distinguish hardware builds. `kernel_key` names the arithmetic contract used to group comparable designs. Every `kernel_key` entry must also belong to `design_key`.
+`set_ii` applies the `ii` of the design as the pipeline directive. `design_key` names parameters that distinguish hardware builds. `kernel_key` names the arithmetic contract used to group comparable designs. Every `kernel_key` entry must also belong to `design_key`.
 
 For additional declaration fields, see [KernelConfig](../tessera/models/kernel.py).
 

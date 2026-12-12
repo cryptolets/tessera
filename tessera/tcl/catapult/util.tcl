@@ -58,3 +58,8 @@ proc latency_is_one { design_build_dir } {
     close $fp
     return [expr {$latency <= 1}]
 }
+
+proc set_ii {} {
+    global ii
+    if {[info exists ii]} { directive set -PIPELINE_INIT_INTERVAL $ii }
+}

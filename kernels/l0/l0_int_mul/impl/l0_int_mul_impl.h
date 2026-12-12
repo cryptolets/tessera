@@ -5,6 +5,8 @@
 #include "params.h"
 #include "l0_int_mul_sb.h"
 #include "l0_int_mul_kar.h"
+#include "word_helper.h"
+#include "l0_int_mul_mw.h"
 
 // A truncated output leaves the tools free to drop whatever only fed the
 // bits that were cut, which is most of one half for a schoolbook multiply.
@@ -12,7 +14,8 @@ template<int _BITWIDTH,
          int _MUL_OUTPUT_TYPE = MUL_OUTPUT_FULL,
          int _MUL_TYPE = MUL_TYPE,
          int _BASE_MUL_WIDTH = BASE_MUL_WIDTH,
-         int _KAR_BASE_MUL_WIDTH = KAR_BASE_MUL_WIDTH>
+         int _KAR_BASE_MUL_WIDTH = KAR_BASE_MUL_WIDTH,
+         int _WORD_WIDTH = word_width_for(_BITWIDTH)>
 class l0_int_mul_impl {
 public:
     void run(
@@ -21,7 +24,12 @@ public:
         ac_int<2*_BITWIDTH, false> &z
     ) {
         ac_int<2*_BITWIDTH, false> full_output;
-        if constexpr (_MUL_TYPE == MUL_KAR) {
+        if constexpr (_WORD_WIDTH) {
+            // One full-width multiplier of a word, looped over every word pair
+            l0_int_mul_impl<_WORD_WIDTH, MUL_OUTPUT_FULL, _MUL_TYPE,
+                            _BASE_MUL_WIDTH, _KAR_BASE_MUL_WIDTH, 0> word_mul;
+            full_output = l0_int_mul_mw<_BITWIDTH, _BITWIDTH, _WORD_WIDTH>(x, y, word_mul);
+        } else if constexpr (_MUL_TYPE == MUL_KAR) {
             full_output = l0_int_mul_kar<_BASE_MUL_WIDTH,_KAR_BASE_MUL_WIDTH,_BITWIDTH>(x, y);
         } else if constexpr (_MUL_TYPE == MUL_SB) {
             full_output = l0_int_mul_sb<_BASE_MUL_WIDTH,_BITWIDTH>(x, y);
