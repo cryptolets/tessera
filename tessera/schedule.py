@@ -24,6 +24,9 @@ def resolve_kernels(kernels, kernel_name, blackbox):
     kernel.blackbox = blackbox.get(kernel_name, [])
     for dep in kernel.blackbox:
         resolve_kernels(kernels, dep, blackbox)
+        # A blackbox cannot tell a call from an idle cycle, so state would drift
+        if kernels[dep].config.stateful:
+            raise ValueError(f"cannot blackbox '{dep}': it is stateful, so keep it inline")
 
 
 def descendants(graph, name):

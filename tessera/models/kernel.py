@@ -20,11 +20,16 @@ class KernelConfig(BaseModel):
     structs: dict[str, dict] = {} # Structs the kernel defines itself
     force_combinational: bool = False # Skip the latency check, build as one combinational block
     force_sequential: bool = False # Skip the latency check, keep the sequential build
+    stateful: bool = False # Keeps values between calls: sequential, and never blackboxed
     coef_ports: list[str] = [] # Ports that are curve coefficients, fixed or ports by coef_type
 
 
     @model_validator(mode="after")
     def _one_build_is_forced(self):
+        if self.stateful:
+            if self.force_combinational:
+                raise ValueError("a stateful kernel cannot be force_combinational")
+            self.force_sequential = True
         if self.force_combinational and self.force_sequential:
             raise ValueError("force_combinational and force_sequential cannot both be true")
         return self

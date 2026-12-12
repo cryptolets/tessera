@@ -119,13 +119,15 @@ After the schedule step, Tessera reads the latency of each design. If the latenc
 Tessera does not do this latency check in these two conditions:
 
 - A `run` port has the type `ac_channel`. Tessera finds this in the implementation header. You do not set a flag for it.
-- `kernel.yaml` sets `force_sequential: true`. Use this flag for a stateful kernel with value ports.
+- `kernel.yaml` sets `stateful: true` or `force_sequential: true`.
+
+Set `stateful: true` for a kernel that keeps values between calls. This flag also keeps the sequential build, so you do not set `force_sequential` too.
 
 ```yaml
-force_sequential: true
+stateful: true
 ```
 
-A kernel cannot set both `force_sequential` and `force_combinational`. A kernel with `ac_channel` ports cannot set `force_combinational`. Tessera stops with an error in these cases.
+A kernel cannot set `force_combinational` with `stateful` or `force_combinational` with `force_sequential`. A kernel with `ac_channel` ports cannot set `force_combinational`. Tessera stops with an error in these cases.
 
 ### Clear the state in the kernel
 
@@ -136,6 +138,10 @@ The testbench for these kernels uses `run_tb_stream`. [Verification](verificatio
 ### Use a child in a streaming kernel
 
 Do not put a child with `ac_channel` ports under `flags.blackbox`. Catapult does not accept channel ports on an `ac_blackbox` (`CIN-281`). If the sweep lists such a child, Tessera stops at `gen` with an error. Keep this child inline.
+
+Do not put a `stateful` child under `flags.blackbox`. A blackbox does not know which cycles are real calls. Thus its state also changes on idle and stall cycles. Keep this child inline, in the synthesis of the parent.
+
+If the sweep lists a `stateful` child, Tessera stops with an error before it runs a tool.
 
 A child with value ports does not change. A streaming parent can use it as an `ac_blackbox`, and DC links its `.ddc`.
 

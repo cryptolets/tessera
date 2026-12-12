@@ -103,6 +103,8 @@ class Step:
 
     def designs(self, designs, kernel, run_inst):
         "The designs still needing this step, narrowed by select()"
+        # A pinned design is a finished package with no tool projects to rerun
+        designs = [d for d in designs if not d.pinned]
         # The requested kernel is always rebuilt, since that is the request,
         # unless --resume asks to redo only what did not finish.
         # A dependency is reused when this step already ran for it.
