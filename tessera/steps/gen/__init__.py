@@ -22,11 +22,11 @@ class Generate(Step):
         kernel.build_dir.mkdir(parents=True, exist_ok=True)
         gen_catapult_kernel_tcl(CatapultHLS.flags(run_inst, kernel), kernel, run_inst)
 
-    def mark_done(self, design):
+    def record(self, design, ok, kernel, run_inst):
         # A todo header stands in for a child that is not built yet, so the
         # design is not generated completely until gen runs again with the child packaged
-        if design.blackboxed:
-            super().mark_done(design)
+        if not ok or design.blackboxed:
+            super().record(design, ok, kernel, run_inst)
 
     def run(self, design, kernel, run_inst):
         # A design that reaches here is not built, so its old files move aside

@@ -7,7 +7,6 @@ from tessera.steps.base import Step, empty_dir
 from tessera.steps.questagls.libs import CELL_LIB, build_cells, questa_env
 from tessera.const import CELLS_DIR
 from tessera.steps.questagls.codegen import gen_gls_makefile
-from tessera.steps.catapult.package import update_manifest
 from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
 from tessera.helpers.proc import TIMEOUT_EXIT
@@ -125,5 +124,4 @@ class QuestaSimGLS(Step):
         if passed and not activity.exists():
             logging.error(f"GLS passed for {design_name} but wrote no {activity}")
             passed = False
-        update_manifest(design, gls=passed)
         return log_elapsed(self.name, design_name, 0 if passed else 1, start_time)

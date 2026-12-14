@@ -13,9 +13,9 @@ from pathlib import Path
 
 import yaml
 
-from tessera.const import DONE_DIR
 from tessera.models.design import Design
 from tessera.models.kernel import Kernel
+from tessera.status import STATUS_FILE, read_status, write_status
 
 ARCHIVE_SUFFIX = ".tar.gz"
 
@@ -42,6 +42,8 @@ def pack(kernel_name, design_hash, out_dir=".", rtl_only=False):
         # The netlist is only needed to reuse the DC result, so it can stay out
         exclude = (lambda info: None if "/package/syn" in info.name else info) if rtl_only else None
         tar.add(build_dir / "package", arcname=f"{root}/package", filter=exclude)
+        if (build_dir / STATUS_FILE).exists():
+            tar.add(build_dir / STATUS_FILE, arcname=f"{root}/{STATUS_FILE}")
     return out
 
 
@@ -86,13 +88,13 @@ def unpack(archive):
         dest.mkdir(parents=True)
         shutil.copy2(src / "design.yaml", dest / "design.yaml")
         shutil.copytree(src / "package", dest / "package")
+        # Packages from before status.yaml kept the gls result in the manifest
+        status = {"gls": yaml.safe_load(manifest.read_text()).get("gls"), **read_status(src)}
 
-    # Done markers, so every step treats it as built and a parent reuses it
-    done = dest / DONE_DIR
-    done.mkdir()
-    steps = ["gen", "hls"] + (["syn"] if (dest / "package" / "syn").exists() else [])
-    for step in steps:
-        (done / f"{step}.done").touch()
+    # Every step it holds the output of counts as passed, so a parent reuses it
+    netlist = (dest / "package" / "syn").exists()
+    status.update(gen=True, hls=True, syn=True if netlist else None)
+    write_status(dest, **status)
     return dest
 
 

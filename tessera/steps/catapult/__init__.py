@@ -3,8 +3,9 @@ import shutil
 import time
 from pathlib import Path
 
-from tessera.const import DONE_DIR, DWARE_DIR
+from tessera.const import DWARE_DIR, GOLDENS_PATH
 from tessera.models.config import RunConfig
+from tessera.status import write_status
 from tessera.steps.base import Step
 from tessera.steps.questagls.libs import build_dware
 from tessera.helpers.archive import archive_run
@@ -27,11 +28,31 @@ class CatapultHLS(Step):
     license = "catapult_ultra"
     multi_threaded = False
 
-    def mark_done(self, design):
-        packaged = (design.build_dir / "package" / "manifest.yaml").exists()
-        path = design.build_dir / DONE_DIR / f"{'hls' if packaged else 'cpp'}.done"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
+    def record(self, design, ok, kernel, run_inst):
+        """
+        Every check exits Catapult on a mismatch, so the outputs it left say
+        which stage failed. A missing output means its simulation did not finish.
+        """
+        flags = self.flags(run_inst, kernel)
+        goldens = (design.build_dir / GOLDENS_PATH).read_bytes()
+        def matches(output):
+            return output.exists() and output.read_bytes() == goldens
+
+        stages = {}
+        if flags["test_cpp"]:
+            stages["cpp"] = matches(self.output(design, "cpp"))
+        if stages.get("cpp") is not False and not flags["test_cpp_only"]:
+            # Only a run that passed every check writes the package
+            stages["hls"] = bool(ok)
+            rtl = self.output(design, "rtl")
+            if flags["verify_rtl"] and (ok or rtl.exists()):
+                stages["rtl"] = matches(rtl)
+        write_status(design.build_dir, **stages)
+
+    @staticmethod
+    def output(design, sim):
+        "What the C++ or RTL simulation wrote, which verify.tcl compares with the goldens"
+        return design.build_dir / GOLDENS_PATH.with_name(f"outputs_{sim}.csv")
 
     def setup(self, kernel, designs, run_inst):
         # A blackboxed child's RTL names DesignWare parts Catapult did not map
@@ -84,6 +105,9 @@ class CatapultHLS(Step):
         logging.info(f"Running Catapult for {design_name}")
         if self.flags(run_inst, kernel)["run_vivado"]:
             logging.info(f"Running Vivado FPGA for {design_name} after")
+        # An output from an old run must not stand for this one
+        for sim in ("cpp", "rtl"):
+            self.output(design, sim).unlink(missing_ok=True)
 
         if kernel.config.force_combinational:
             combinational = True

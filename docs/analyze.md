@@ -72,7 +72,7 @@ To synthesize only the smallest and fastest candidates, use `syn_sel: small_fast
 
 ## Where the results come from
 
-Each build stage records its metrics in `build/<kernel>/<hash>/package/manifest.yaml`. The analyzer combines these metrics with parameters from `design.yaml` and completion markers from `done/`. A blank metric means no result is available.
+Each build stage records its metrics in `build/<kernel>/<hash>/package/manifest.yaml`. The analyzer combines these metrics with parameters from `design.yaml` and stage results from `status.yaml`. A blank metric means no result is available. A build from before `status.yaml` shows a blank `done` and `gls` column.
 
 The manifest also describes the RTL module, ports, and child designs. See [Packaging](packaging.md#what-is-inside) for the package contents. Two manifest fields help assess synthesis results beyond the table: `met_dc` records the design's timing and design-check verdict, and `met_all` includes its children. Each verdict is `true`, `false`, or `null`. A completed synthesis step alone does not mean the design met its constraints.
 

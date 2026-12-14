@@ -14,6 +14,7 @@ from tessera.helpers.license import get_license_info
 from tessera.helpers.memory import watch_memory
 from tessera.helpers.proc import kill_all
 from tessera.samples import stored_test_seed
+from tessera.status import write_status
 from tessera.sweep import flatten_sweep
 from tessera.schedule import get_schedule
 from tessera.const import BUILD_DIR, FLATTENED_SWEEP_FILE, ROOT_DIR
@@ -71,8 +72,7 @@ def run_step(step, designs, kernel, run):
         results = list(pool.map(lambda d: step.run_wrapper(d, kernel, run), designs))
 
     for design, ok in zip(designs, results):
-        if ok:
-            step.mark_done(design)
+        step.record(design, ok, kernel, run)
 
     # A worker that stops early reports nothing, so it did not pass
     passed, total = sum(bool(r) for r in results), len(results)
@@ -161,7 +161,7 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
     stale = [d for _, ds in schedule for d in ds if not d.pinned and stored_test_seed(d) != seed]
     if stale and has_stage("gen", frm, to):
         for design in stale:
-            PIPELINE[0].done_path(design).unlink(missing_ok=True)
+            write_status(design.build_dir, gen=None)
     elif stale and any(has_stage(s, frm, to) for s in ("cpp", "rtl", "gls", "pwr")):
         raise ValueError(f"{stale[0].build_dir.name}: the test vectors use test_seed "
                          f"{stored_test_seed(stale[0])}, but the sweep sets {seed}. "
@@ -231,7 +231,7 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
     # Generated without the blackbox headers, so a later run must generate again
     if cpp_only:
         for design in schedule[0][1]:
-            PIPELINE[0].done_path(design).unlink(missing_ok=True)
+            write_status(design.build_dir, gen=None)
 
     # Kernels in build order, steps in pipeline order, as they ran
     logging.info("Summary:")

@@ -8,8 +8,8 @@ those columns empty.
 import csv
 from pathlib import Path
 
-from tessera.const import DONE_DIR
 from tessera.models.kernel import Kernel, KernelConfig
+from tessera.status import read_status
 from tessera.steps import PIPELINE
 from tessera.steps.dc.select import catapult_met, pareto
 
@@ -90,13 +90,13 @@ def collect(kernel_build_dir, design_key=None):
         area = manifest.get("area")
         row["area (mm^2)"] = area / 1e6 if area else None
 
-        # The last step that finished, so a design a run skipped or failed shows
-        done = manifest_path.parent.parent / DONE_DIR
-        steps = [s for s in STEP_ORDER if (done / f"{s}.done").exists()]
+        # The last step that passed, so a design a run skipped or failed shows
+        status = read_status(manifest_path.parent.parent)
+        steps = [s for s in STEP_ORDER if status.get(s) is True]
         row["done"] = steps[-1] if steps else None
 
         # Whether the netlist still computes what the design says it does
-        gls = manifest.get("gls")
+        gls = status.get("gls")
         row["gls"] = "" if gls is None else ("P" if gls else "F")
 
         # Both are the whole design's power, one estimated and one measured

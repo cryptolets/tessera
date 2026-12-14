@@ -56,6 +56,7 @@ The archive has one root folder, `<kernel>-<hash>/`:
 | `package/manifest.yaml` | Module name, ports, parameters, and available metrics. |
 | `package/<kernel>.v` | Concatenated RTL, including child RTL. |
 | `package/<kernel>.sdc` | Timing constraints, when available. |
+| `status.yaml` | The result of each stage, when the build has one. |
 
 RTL-only archives exclude `package/syn/` and its netlists. Archives also omit C++ sources, test samples, and tool working directories.
 

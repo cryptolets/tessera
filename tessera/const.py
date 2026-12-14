@@ -25,7 +25,6 @@ TEST_SEED_PATH = Path("test/seed") # the test_seed the samples were made with
 COMB_MARK = Path("reports") / "combinational"
 # Catapult exits with 2 on a failed compile, so the latency check uses its own code
 COMB_CHK_EXIT = 10
-DONE_DIR = "done"
 
 ARB_FIELD = "arb_field" # arbitrary prime field, not tied to any curve
 

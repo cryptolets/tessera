@@ -83,9 +83,23 @@ An interrupted run can leave some designs unfinished. To retry only the unfinish
 tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --to rtl --resume
 ```
 
-Tessera records a completion marker after each successful execution step. With `--resume`, it skips those completed steps for both the requested kernel and its children.
+Tessera records the result of each stage in `build/<kernel>/<hash>/status.yaml`. A stage is `true` (passed), `false` (failed), or absent (did not run):
 
-The Siemens Catapult stages share one execution step. A successful `--to hls` run can leave `hls.done` without RTL verification. To add that verification, repeat `--to rtl` without `--resume`.
+| Stage | `true` when |
+|---|---|
+| `gen` | The design is fully generated. |
+| `cpp` | The C++ simulation output is equal to the goldens. |
+| `hls` | Siemens Catapult finished and wrote the package. |
+| `rtl` | The RTL simulation output is equal to the goldens. |
+| `syn` | Synopsys DC finished. |
+| `gls` | The gate-level simulation passed. |
+| `pwr` | Synopsys PrimePower finished. |
+
+With `--resume`, Tessera skips a step when its stage is `true`. This applies to the requested kernel and its children. Before a step runs again, Tessera removes the old values of its stages.
+
+The Siemens Catapult stages share one execution step, and `--resume` skips that step when `hls` is `true`. A successful `--to hls` run has no `rtl` value. To add RTL verification, repeat `--to rtl` without `--resume`.
+
+A build from before `status.yaml` has no recorded results. Thus `--resume` builds it again.
 
 ## Rebuild after changes
 

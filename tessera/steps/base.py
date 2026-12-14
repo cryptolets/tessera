@@ -3,10 +3,10 @@ import random
 import shutil
 import signal
 
-from tessera.const import DONE_DIR
 from tessera.helpers.license import license_error
 from tessera.helpers.proc import TIMEOUT_EXIT, run_with_timeout, stopping
 from tessera.models.config import RunConfig
+from tessera.status import read_status, write_status
 
 # Longest wait between license retries
 LICENSE_RETRY_MAX_S = 900
@@ -84,17 +84,13 @@ class Step:
             if reset:
                 reset()
 
-    def done_path(self, design):
-        "The marker that says this step finished for a design"
-        return design.build_dir / DONE_DIR / f"{self.name}.done"
-
-    def mark_done(self, design):
-        path = self.done_path(design)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
+    def record(self, design, ok, kernel, run_inst):
+        "Write the step's stage values for a design it ran"
+        write_status(design.build_dir, **{self.name: bool(ok)})
 
     def is_done(self, design):
-        return self.done_path(design).exists()
+        "Whether the step passed for a design, so --resume and a parent can reuse it"
+        return read_status(design.build_dir).get(self.name) is True
 
     def ready(self, design):
         "Whether the step before this one left what this one reads"
@@ -136,6 +132,8 @@ class Step:
 
     def run_wrapper(self, design, kernel, run_inst):
         "A design that errors fails on its own, rather than ending the run"
+        # An old result must never stand for the output of this run
+        write_status(design.build_dir, **dict.fromkeys(self.stages))
         try:
             return self.run(design, kernel, run_inst)
         except Exception:
