@@ -13,6 +13,7 @@ from tessera.models.run import Run
 from tessera.helpers.license import get_license_info
 from tessera.helpers.memory import watch_memory
 from tessera.helpers.proc import kill_all
+from tessera.samples import stored_test_seed
 from tessera.sweep import flatten_sweep
 from tessera.schedule import get_schedule
 from tessera.const import BUILD_DIR, FLATTENED_SWEEP_FILE, ROOT_DIR
@@ -111,6 +112,7 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
     sweep_conf = SweepConfig.load(sweep)
     sweep_conf_map = sweep_conf.model_dump()
     sweep_flags = sweep_conf_map['flags']
+    record["flags"] = sweep_flags
     fpga_run = sweep_conf.is_fpga_run()
 
     if fpga_run:
@@ -153,6 +155,18 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
         for design in schedule[0][1]:
             design.uses_blackboxes = False
             
+    # Only gen makes test vectors. A new test_seed redoes gen, which starts the design
+    # dir clean, so later steps redo too. A run that skips gen cannot use the new seed.
+    seed = sweep_flags["test_seed"]
+    stale = [d for _, ds in schedule for d in ds if not d.pinned and stored_test_seed(d) != seed]
+    if stale and has_stage("gen", frm, to):
+        for design in stale:
+            PIPELINE[0].done_path(design).unlink(missing_ok=True)
+    elif stale and any(has_stage(s, frm, to) for s in ("cpp", "rtl", "gls", "pwr")):
+        raise ValueError(f"{stale[0].build_dir.name}: the test vectors use test_seed "
+                         f"{stored_test_seed(stale[0])}, but the sweep sets {seed}. "
+                         f"Run again with --from gen")
+
     if len(schedule) > 1:
         logging.info("Parent kernel requires resolving the following dependencies in order:")
         for cur_kernel, cur_designs in schedule:

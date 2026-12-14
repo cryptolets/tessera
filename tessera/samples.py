@@ -4,12 +4,22 @@ import random
 import importlib.util
 from pathlib import Path
 
-from tessera.const import GOLDENS_PATH, SAMPLES_PATH
-from tessera.structs.field import SEED
+from tessera.const import GOLDENS_PATH, SAMPLES_PATH, TEST_SEED_PATH
 from tessera.models.ports import fixed_member
 
-def get_rng(seed=SEED):
-    return random.Random(seed)
+# Set from the sweep's test_seed before each gen_samples runs, so no kernel passes it
+_test_seed = 42
+
+def get_rng():
+    return random.Random(_test_seed)
+
+
+def stored_test_seed(design):
+    """
+    The test_seed of the design's vectors. Builds from before test_seed existed used 42.
+    """
+    path = design.build_dir / TEST_SEED_PATH
+    return int(path.read_text()) if path.exists() else 42
 
 
 def _write_csv(path, header, rows):
@@ -36,7 +46,11 @@ def write_test_samples(design, kernel, run_inst):
         f"{kernel.path.name}_gen_samples", kernel.path / "gen_samples.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    global _test_seed
+    _test_seed = run_inst.sweep_flags["test_seed"]
     mod.generate(design, run_inst.sweep_flags)
+    # gen reads it back, so a run with another seed makes new vectors
+    (design.build_dir / TEST_SEED_PATH).write_text(f"{_test_seed}\n")
 
 
 def get_fields(design):

@@ -130,11 +130,12 @@ To synthesize only selected designs and set the verification sample count, updat
   syn_sel: pareto
   syn_passes: 2
   num_test_samples: 200
+  test_seed: 42
 ```
 
 `syn_sel: pareto` selects designs by area and latency within comparable arithmetic groups. `small_fast` selects the smallest and fastest designs. `all` selects every design. Selection uses Siemens Catapult estimates.
 
-`syn_passes` sets the number of Synopsys DC passes: one full pass, then incremental passes. `num_test_samples` controls sample generation. See [Verification](verification.md) for sample coverage.
+`syn_passes` sets the number of Synopsys DC passes: one full pass, then incremental passes. `num_test_samples` controls sample generation. `test_seed` sets the seed of the random test vectors (default `42`). The seed does not change the design hash. If you change the seed, the next run makes new vectors and runs the simulations again. A run that starts after `gen` (for example `--from cpp`) stops with an error, because only `gen` makes vectors. Run it again with `--from gen`. See [Verification](verification.md) for sample coverage.
 
 To schedule parents with synthesized child metrics, set:
 

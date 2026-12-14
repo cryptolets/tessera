@@ -20,6 +20,7 @@ FLATTENED_SWEEP_FILE = "flattened_sweep_config.json"
 
 SAMPLES_PATH = Path("test/samples.csv") # path to the samples file
 GOLDENS_PATH = Path("test/goldens.csv") # path to the goldens file
+TEST_SEED_PATH = Path("test/seed") # the test_seed the samples were made with
 
 COMB_MARK = Path("reports") / "combinational"
 # Catapult exits with 2 on a failed compile, so the latency check uses its own code

@@ -258,6 +258,9 @@ class SweepFlags(BaseModel):
     # number of test samples for each design for C++/HLS-RTL/GLS Simulation/Verification
     num_test_samples: int = 100
 
+    # Seeds the random test vectors only, not the design or its hash
+    test_seed: int = 42
+
     # compile_ultra passes in synthesis: one full, the rest incremental
     syn_passes: int = 1
 
