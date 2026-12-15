@@ -84,7 +84,7 @@ RTL verification checks the hardware produced by high-level synthesis. After the
 tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --to rtl
 ```
 
-Siemens Catapult generates the RTL and connects it to the kernel's testbench through SCVerify, its verification flow. Siemens QuestaSim runs the simulation. Tessera compares `outputs_rtl.csv` with `goldens.csv`, so the RTL must reproduce the expected outputs for the test inputs.
+Siemens Catapult generates the RTL and connects it to the kernel's testbench through SCVerify, its verification flow. The `rtl` step then runs the simulation in Siemens QuestaSim. The step passes only when QuestaSim reports `Simulation PASSED` and `outputs_rtl.csv` is equal to `goldens.csv`.
 
 ## Gate-level simulation (GLS)
 

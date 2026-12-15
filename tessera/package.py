@@ -30,6 +30,8 @@ def pack(kernel_name, design_hash, out_dir=".", rtl_only=False):
     manifest_path = build_dir / "package" / "manifest.yaml"
     if not manifest_path.exists():
         raise Exception(f"{build_dir} has no package: build it at least --to rtl first")
+    if read_status(build_dir).get("rtl") is not True:
+        raise Exception(f"{build_dir} did not pass rtl: run --only rtl first")
 
     if yaml.safe_load(manifest_path.read_text()).get("met_all") is not True:
         logging.warning(f"{build_dir.name} has no DC sign-off (met_all is not true)")
@@ -93,7 +95,7 @@ def unpack(archive):
 
     # Every step it holds the output of counts as passed, so a parent reuses it
     netlist = (dest / "package" / "syn").exists()
-    status.update(gen=True, hls=True, syn=True if netlist else None)
+    status.update(gen=True, hls=True, rtl=True, syn=True if netlist else None)
     write_status(dest, **status)
     return dest
 

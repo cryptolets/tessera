@@ -189,11 +189,9 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
     if has_stage("hls", frm, to) and not has_stage("rtl", frm, to):
         logging.warning("SKIPPING RTL Verification")
 
-    # C++ and RTL verification flows are embedded in the Catapult run
-    # so they cannot be run without HLS flow
-    for stage in ("cpp", "rtl"):
-        if has_stage(stage, frm, to) and not has_stage("hls", frm, to):
-            logging.warning(f"{stage} cannot be run without HLS flow")
+    # The C++ test is embedded in the Catapult run, so it cannot run without HLS
+    if has_stage("cpp", frm, to) and not has_stage("hls", frm, to):
+        logging.warning("cpp cannot be run without HLS flow")
 
     # An unblackboxed design can grow until the machine has nothing left
     stop = threading.Event()

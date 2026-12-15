@@ -64,12 +64,12 @@ The stages are `gen → cpp → hls → rtl → syn → gls → pwr`:
 | `gen` | Generate source wrappers, samples, and tool scripts. | Tessera |
 | `cpp` | Compare C++ outputs with reference outputs. | Siemens Catapult |
 | `hls` | Convert C++ to RTL through high-level synthesis. | Siemens Catapult |
-| `rtl` | Verify the generated RTL with the testbench. | Siemens QuestaSim through Siemens Catapult |
+| `rtl` | Verify the generated RTL with the testbench. | Siemens QuestaSim |
 | `syn` | Map ASIC RTL to a cell library. | Synopsys DC |
 | `gls` | Verify the synthesized circuit. | Siemens QuestaSim |
 | `pwr` | Estimate power from simulation activity. | Synopsys PrimePower |
 
-Siemens Catapult groups `cpp`, `hls`, and `rtl` into one execution step. Use `--to cpp` for the C++ check alone. Use `--to rtl` for HLS with RTL verification. Packaged children also need the DesignWare simulation models from a Synopsys DC installation.
+Siemens Catapult groups `cpp` and `hls` into one execution step. Use `--to cpp` for the C++ check alone. The `rtl` step runs the testbench makefile from `hls` in Siemens QuestaSim, without a Siemens Catapult license. To verify the RTL of an existing build again, use `--only rtl`. A parent with packaged children also needs the DesignWare simulation models from a Synopsys DC installation.
 
 For FPGA sweeps, use `--to syn` from `gen`, `cpp`, or `hls`. AMD Vivado runs inside Siemens Catapult. The FPGA flow rejects standalone `--only syn`, `gls`, `pwr`, and `bb_syn_metrics: true`.
 
@@ -90,14 +90,16 @@ Tessera records the result of each stage in `build/<kernel>/<hash>/status.yaml`.
 | `gen` | The design is fully generated. |
 | `cpp` | The C++ simulation output is equal to the goldens. |
 | `hls` | Siemens Catapult finished and wrote the package. |
-| `rtl` | The RTL simulation output is equal to the goldens. |
+| `rtl` | Siemens QuestaSim reports `Simulation PASSED`, and the RTL simulation output is equal to the goldens. |
 | `syn` | Synopsys DC finished. |
 | `gls` | The gate-level simulation passed. |
 | `pwr` | Synopsys PrimePower finished. |
 
 With `--resume`, Tessera skips a step when its stage is `true`. This applies to the requested kernel and its children. Before a step runs again, Tessera removes the old values of its stages.
 
-The Siemens Catapult stages share one execution step, and `--resume` skips that step when `hls` is `true`. A successful `--to hls` run has no `rtl` value. To add RTL verification, repeat `--to rtl` without `--resume`.
+The Siemens Catapult stages share one execution step, and `--resume` skips that step when `hls` is `true`. A successful `--to hls` run has no `rtl` value. To add RTL verification, use `--only rtl`.
+
+Later steps use only the designs that passed `rtl`. Thus `syn` skips a design without `rtl: true`, and a parent links only children with `rtl: true`. `tessera pack` also requires `rtl: true`.
 
 A build from before `status.yaml` has no recorded results. Thus `--resume` builds it again.
 

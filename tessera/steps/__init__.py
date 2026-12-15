@@ -3,11 +3,11 @@ from tessera.steps.base import Step
 from tessera.steps.gen import Generate
 from tessera.steps.catapult import CatapultHLS
 from tessera.steps.dc import DesignCompiler
-from tessera.steps.questagls import QuestaSimGLS
+from tessera.steps.questa import QuestaSimGLS, QuestaSimRTL
 from tessera.steps.primepower import PrimePower
 
 # Swap a step by editing this list, e.g. QuestaSimGLS() -> VCSGLS()
-PIPELINE = [Generate(), CatapultHLS(), DesignCompiler(), QuestaSimGLS(), PrimePower()]
+PIPELINE = [Generate(), CatapultHLS(), QuestaSimRTL(), DesignCompiler(), QuestaSimGLS(), PrimePower()]
 
 # Each step knows the one before it, whose results it reads
 for prev, step in zip(PIPELINE, PIPELINE[1:]):

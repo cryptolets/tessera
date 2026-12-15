@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tessera.models.config import RunConfig
 from tessera.templating import render
-from tessera.steps.questagls import activity_path
+from tessera.steps.questa.gls import activity_path
 
 def gen_power_tcl(design, kernel, run_inst):
     """

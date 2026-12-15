@@ -3,11 +3,9 @@ import shutil
 import time
 from pathlib import Path
 
-from tessera.const import DWARE_DIR, GOLDENS_PATH
-from tessera.models.config import RunConfig
+from tessera.const import GOLDENS_PATH
 from tessera.status import write_status
 from tessera.steps.base import Step
-from tessera.steps.questagls.libs import build_dware
 from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
 from tessera.steps.catapult.comb import COMB_CHK_EXIT, mark_combinational
@@ -24,46 +22,30 @@ class CatapultHLS(Step):
     Therefore, throughout the framework combinational designs are accounted for differently.
     """
     name = "hls"
-    stages = ("cpp", "hls", "rtl")
+    stages = ("cpp", "hls")
     license = "catapult_ultra"
     multi_threaded = False
 
     def record(self, design, ok, kernel, run_inst):
         """
-        Every check exits Catapult on a mismatch, so the outputs it left say
-        which stage failed. A missing output means its simulation did not finish.
+        The C++ test exits Catapult on a mismatch, so the output it left says
+        whether cpp failed. A missing output means its simulation did not finish.
         """
         flags = self.flags(run_inst, kernel)
-        goldens = (design.build_dir / GOLDENS_PATH).read_bytes()
-        def matches(output):
-            return output.exists() and output.read_bytes() == goldens
-
         stages = {}
         if flags["test_cpp"]:
-            stages["cpp"] = matches(self.output(design, "cpp"))
+            output = self.cpp_output(design)
+            goldens = (design.build_dir / GOLDENS_PATH).read_bytes()
+            stages["cpp"] = output.exists() and output.read_bytes() == goldens
         if stages.get("cpp") is not False and not flags["test_cpp_only"]:
             # Only a run that passed every check writes the package
             stages["hls"] = bool(ok)
-            rtl = self.output(design, "rtl")
-            if flags["verify_rtl"] and (ok or rtl.exists()):
-                stages["rtl"] = matches(rtl)
         write_status(design.build_dir, **stages)
 
     @staticmethod
-    def output(design, sim):
-        "What the C++ or RTL simulation wrote, which verify.tcl compares with the goldens"
-        return design.build_dir / GOLDENS_PATH.with_name(f"outputs_{sim}.csv")
-
-    def setup(self, kernel, designs, run_inst):
-        # A blackboxed child's RTL names DesignWare parts Catapult did not map
-        # itself, so its RTL verify needs their models compiled once
-        if kernel.blackbox:
-            logging.info(f"Compiling the DesignWare sim models")
-            conf = RunConfig.load()
-            log_path = DWARE_DIR / "dware.log"
-            DWARE_DIR.mkdir(parents=True, exist_ok=True)
-            with log_path.open("a") as log:
-                build_dware(conf.tools["dc"], conf.tools["catapult"], conf.tools["questa"], log)
+    def cpp_output(design):
+        "What the C++ test wrote, which verify.tcl compares with the goldens"
+        return design.build_dir / GOLDENS_PATH.with_name("outputs_cpp.csv")
 
     @staticmethod
     def flags(run_inst, kernel):
@@ -76,7 +58,6 @@ class CatapultHLS(Step):
             "test_cpp": has_stage("cpp", "gen", run_inst.to),
             # Stopping at cpp leaves catapult nothing to do after the test
             "test_cpp_only": run_inst.to == "cpp",
-            "verify_rtl": has_stage("rtl", run_inst.frm, run_inst.to),
             # FPGA "syn" is Vivado inside Catapult. Run it only for the target.
             "run_vivado": run_inst.is_fpga_run
                           and has_stage("syn", run_inst.frm, run_inst.to)
@@ -106,8 +87,7 @@ class CatapultHLS(Step):
         if self.flags(run_inst, kernel)["run_vivado"]:
             logging.info(f"Running Vivado FPGA for {design_name} after")
         # An output from an old run must not stand for this one
-        for sim in ("cpp", "rtl"):
-            self.output(design, sim).unlink(missing_ok=True)
+        self.cpp_output(design).unlink(missing_ok=True)
 
         if kernel.config.force_combinational:
             combinational = True

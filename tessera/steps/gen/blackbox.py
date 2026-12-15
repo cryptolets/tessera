@@ -7,6 +7,7 @@ import yaml
 
 from tessera.models.ports import is_fixed
 from tessera.parser.common import norm_to_cpp_conv
+from tessera.status import read_status
 from tessera.templating import env, render
 
 
@@ -49,6 +50,10 @@ def blackbox_metrics(manifest, syn_metrics, child_design):
 def gen_blackbox_headers(design, run_inst):
     gen_only = run_inst.to == "gen"
     syn_metrics = run_inst.sweep_flags["bb_syn_metrics"]
+    # hls packages a child before rtl checks it, so a run through rtl links
+    # only children that passed it. A pinned child is a finished build.
+    from tessera.steps import has_stage
+    needs_rtl = has_stage("rtl", run_inst.frm, run_inst.to)
     blackbox_dir = design.build_dir / "blackbox"
     impl_dir = blackbox_dir / "impl"
     rtl_dir = blackbox_dir / "rtl"
@@ -70,6 +75,9 @@ def gen_blackbox_headers(design, run_inst):
                 )
             package_dir = child_design.build_dir / "package"
             if not (package_dir / "manifest.yaml").exists():
+                continue
+            if needs_rtl and not child_design.pinned and \
+                    read_status(child_design.build_dir).get("rtl") is not True:
                 continue
             manifest = yaml.safe_load((package_dir / "manifest.yaml").read_text())
             child_kernel = child_design.kernel
