@@ -94,13 +94,36 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, desi
               help=f'Comma separated axes for --pareto, from {",".join(analyze.PARETO_AXES)}. Implies --pareto.')
 @click.option('--json', 'as_json', is_flag=True,
               help="Print the rows as JSON, with each design's hash and finished steps.")
-def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by, as_json):
+@click.option('--passed', metavar='STAGES',
+              help=f'Comma separated stages a design must have passed, from {",".join(STAGES)}.')
+@click.option('--best', metavar='METRIC',
+              help='Only show the best correct design of each kernel_key, by the smallest METRIC.')
+@click.option('--tie', metavar='PERCENT',
+              help='With --best, count designs within PERCENT of the best as equal, e.g. 3%.')
+@click.option('--then', metavar='METRIC', help='With --best, pick among equal designs by the smallest METRIC.')
+def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by, as_json, passed, best, tie, then):
     "Show what a sweep measured, one row per design"
     axes = pareto_by.split(",") if pareto_by else ("area", "latency") if pareto else None
     unknown = set(axes or ()) - set(analyze.PARETO_AXES)
     if unknown:
         raise click.BadParameter(f"unknown axes {sorted(unknown)}", param_hint="--pareto-by")
-    rows = analyze.run(kernel, where, csv, all_columns, build, axes, details=as_json)
+    stages = passed.split(",") if passed else ()
+    unknown = set(stages) - set(STAGES)
+    if unknown:
+        raise click.BadParameter(f"unknown stages {sorted(unknown)}, valid: {','.join(STAGES)}",
+                                 param_hint="--passed")
+    if not best and (tie or then):
+        raise click.UsageError(f"{'--tie' if tie else '--then'} needs --best")
+    for hint, metric in (("--best", best), ("--then", then)):
+        if metric and metric not in analyze.RANK_METRICS:
+            raise click.BadParameter(f"unknown metric {metric!r}, valid: {', '.join(analyze.RANK_METRICS)}",
+                                     param_hint=hint)
+    try:
+        tie = float(tie.rstrip("%")) if tie else 0
+    except ValueError:
+        raise click.BadParameter(f"{tie!r} is not a percent", param_hint="--tie")
+    rows = analyze.run(kernel, where, csv, all_columns, build, axes, details=as_json,
+                       passed=stages, best=best, tie=tie, then=then)
 
     # Only the JSON goes to stdout, so it parses as it is
     if as_json:

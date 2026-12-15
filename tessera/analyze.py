@@ -6,6 +6,7 @@ gathering those files. A design that has not been through a stage yet leaves
 those columns empty.
 """
 import csv
+import logging
 from pathlib import Path
 
 from tessera.models.kernel import Kernel, KernelConfig
@@ -19,7 +20,7 @@ import yaml
 METRICS = ["cycles", "latency", "area (um^2)", "area_dc (um^2)", "area (mm^2)",
            "delay", "delay_dc",
            "luts", "ffs", "dsps", "brams", "carry",
-           "power (uW)", "power_dc (uW)", "gls", "done"]
+           "power (uW)", "power_dc (uW)", "rtl", "gls", "done"]
 
 STEP_ORDER = [step.name for step in PIPELINE]
 
@@ -44,6 +45,9 @@ PARETO_AXES = {
     "latency": ("_latency_dc", "latency"),
     "power": ("power (uW)", "power_dc (uW)"),
 }
+
+# What --best and --then can rank by, where smaller is always better
+RANK_METRICS = list(dict.fromkeys([*PARETO_AXES, *(m for m in METRICS if m not in ("rtl", "gls", "done"))]))
 
 
 def collect(kernel_build_dir, design_key=None):
@@ -94,10 +98,12 @@ def collect(kernel_build_dir, design_key=None):
         status = read_status(manifest_path.parent.parent)
         steps = [s for s in STEP_ORDER if status.get(s) is True]
         row["done"] = steps[-1] if steps else None
+        row["_status"] = status
 
-        # Whether the netlist still computes what the design says it does
-        gls = status.get("gls")
-        row["gls"] = "" if gls is None else ("P" if gls else "F")
+        # Whether the RTL and the netlist compute what the design says they do
+        for stage in ("rtl", "gls"):
+            result = status.get(stage)
+            row[stage] = "" if result is None else ("P" if result else "F")
 
         # Both are the whole design's power, one estimated and one measured
         for key in ("power", "power_dc"):
@@ -109,8 +115,15 @@ def collect(kernel_build_dir, design_key=None):
         row["_design"] = manifest_path.parent.parent.name
         row["_steps"] = steps
         row["_latency_dc"] = cycles * period if cycles else manifest.get("delay_dc")
-        row["_met_hls"] = catapult_met(manifest)
-        row["_failed_dc"] = False in (manifest.get("met_dc"), manifest.get("met_all"))
+        # DC's verdict once it synthesized the design, else Catapult's; unknown is not a miss
+        if row["area_dc (um^2)"] is not None:
+            row["_met_timing"] = False not in (manifest.get("met_dc"), manifest.get("met_all"))
+        else:
+            row["_met_timing"] = catapult_met(manifest) is not False
+
+        # Correct when nothing failed, RTL simulation passed and timing was met.
+        # Read from stages alone, so it holds whichever step owns rtl
+        row["_correct"] = False not in status.values() and status.get("rtl") is True and row["_met_timing"]
 
         rows.append(row)
 
@@ -126,17 +139,13 @@ def pareto_rows(rows, kernel_key, by=("area", "latency")):
     Catapult's estimates, among the designs that met Catapult's clock. Power is
     PrimePower's when any row has it, else DC's estimate.
     """
-    groups = {}
-    for row in rows:
-        groups.setdefault(tuple(row.get(COLUMNS.get(k, (k,))[0]) for k in kernel_key), []).append(row)
-
     keep = set()
-    for group in groups.values():
+    for group in _groups(rows, kernel_key).values():
         synthesized = [row for row in group if row.get("area_dc (um^2)") is not None]
         if synthesized:
-            candidates = [row for row in synthesized if not row["_failed_dc"]]
+            candidates = [row for row in synthesized if row["_met_timing"]]
         else:
-            candidates = [row for row in group if row["_met_hls"] is not False]
+            candidates = [row for row in group if row["_met_timing"]]
 
         # Never compare DC's numbers with Catapult's on one axis
         cols = []
@@ -152,6 +161,50 @@ def pareto_rows(rows, kernel_key, by=("area", "latency")):
         keep.update(id(row) for row in pareto(candidates, lambda row: tuple(row.get(c) for c in cols)))
 
     return [row for row in rows if id(row) in keep]
+
+
+def best_rows(rows, kernel_key, metric, tie=0, then=None):
+    """
+    The best correct design of each kernel_key group, by the smallest metric.
+
+    Designs within tie percent of the best count as equal. then picks among
+    them, and the lowest design hash decides the rest, so each run gives the
+    same design. A metric that DC or PrimePower measured is used when any
+    candidate has it, as for --pareto.
+    """
+    best = set()
+    for key, group in _groups(rows, kernel_key).items():
+        correct = [row for row in group if row["_correct"]]
+        col = _metric_column(metric, correct)
+        have = [row for row in correct if row.get(col) is not None]
+        if not have:
+            name = " ".join(f"{k}={v}" for k, v in zip(kernel_key, key))
+            logging.warning(f"{name}: no correct design has {metric}" if correct else f"{name}: no correct design")
+            continue
+
+        low = min(row[col] for row in have)
+        tied = [row for row in have if row[col] <= low + abs(low) * tie / 100]
+        then_col = _metric_column(then, tied) if then else None
+        def rank(row):
+            value = row.get(then_col) if then_col else None
+            return value is None, value or 0, row["_design"]
+        best.add(id(min(tied, key=rank)))
+
+    return [row for row in rows if id(row) in best]
+
+
+def _metric_column(metric, rows):
+    "The column a metric reads, measured before estimated"
+    cols = PARETO_AXES.get(metric, (metric,))
+    return next((c for c in cols if any(row.get(c) is not None for row in rows)), cols[-1])
+
+
+def _groups(rows, kernel_key):
+    "Rows by kernel_key, so only designs that could replace one another are compared"
+    groups = {}
+    for row in rows:
+        groups.setdefault(tuple(row.get(COLUMNS.get(k, (k,))[0]) for k in kernel_key), []).append(row)
+    return groups
 
 
 def where_rows(rows, filters):
@@ -250,17 +303,21 @@ def write_csv(rows, path):
 
 
 def run(kernel, where=(), csv_path=None, all_columns=False, build="build", pareto_by=None,
-        details=False):
+        details=False, passed=(), best=None, tie=0, then=None):
     """
     Every design's results, as rows ready to print, or only the frontier's with
-    pareto_by. details adds each design's hash and the steps it finished.
+    pareto_by, or each group's best with best. passed keeps the designs that
+    passed those stages. details adds each design's hash and the steps it finished.
     """
     filters = dict(pair.split("=", 1) for pair in where)
 
     config = KernelConfig.load(Kernel.find(kernel))
     rows = sort_rows(where_rows(collect(Path(build, kernel), config.design_key), filters))
+    rows = [row for row in rows if all(row["_status"].get(s) is True for s in passed)]
     if pareto_by:
         rows = pareto_rows(rows, config.kernel_key, pareto_by)
+    if best:
+        rows = best_rows(rows, config.kernel_key, best, tie, then)
     rows = [{**({"design": row["_design"], "steps_done": row["_steps"]} if details else {}),
              **{k: v for k, v in row.items() if not k.startswith("_")}} for row in rows]
 
