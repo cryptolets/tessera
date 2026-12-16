@@ -1,0 +1,21 @@
+module {{ kernel }} (
+    input clk, rst,
+    input  [{{ rtl_width - 1 }}:0] x_rsc_dat, output x_triosy_lz,
+    input  [{{ rtl_width - 1 }}:0] y_rsc_dat, output y_triosy_lz,
+    output [{{ rtl_width - 1 }}:0] result_rsc_dat, output result_triosy_lz
+);
+    // TODO: Implement RTL (example: 2-cycle pipelined placeholder)
+    reg [{{ rtl_width - 1 }}:0] p0, p1;
+    always @(posedge clk) begin
+        p0 <= {{ rtl_width }}'d0;
+        p1 <= p0;
+    end
+    assign result_rsc_dat = p1;
+
+    // Input triosy: every cycle after reset. Output triosy: L-1 = 1 cycle later.
+    assign x_triosy_lz = ~rst;
+    assign y_triosy_lz = ~rst;
+    reg d;
+    always @(posedge clk) d <= rst ? 1'b0 : 1'b1;
+    assign result_triosy_lz = d;
+endmodule

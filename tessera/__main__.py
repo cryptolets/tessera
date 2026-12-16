@@ -139,9 +139,10 @@ def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by, as_js
 @app.command()
 @click.argument('kernel')
 @click.argument('level')
+@click.option('--rtl', is_flag=True, help='Scaffold a pure-RTL kernel with rtl_org.')
 @click.option('--force', '-f', is_flag=True, help='Overwrite existing kernel.')
-def new(kernel, level, force):
-    scaffold.new(kernel, level, force)
+def new(kernel, level, rtl, force):
+    scaffold.new(kernel, level, force=force, rtl=rtl)
 
 @app.command("pack")
 @click.argument('kernel')

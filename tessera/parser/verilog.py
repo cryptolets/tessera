@@ -47,7 +47,6 @@ def parse_module_name(module_decl_node):
 def parse_module_ports(module_decl_node):
     "Parses port declarations, and resolves variables defining widths"
     ports = []
-    port_decl_nodes = find_nodes_by_type(module_decl_node, "port_declaration")
     param_decl_nodes = find_nodes_by_type(module_decl_node, "parameter_declaration")
     variables = {}
 
@@ -56,39 +55,42 @@ def parse_module_ports(module_decl_node):
         expr = parse_text(find_nodes_by_type(param_decl_node, "constant_expression")[0])
         variables[var] = eval_expr(expr, variables)
 
-    for port_node in port_decl_nodes:
-        name = parse_text(find_nodes_by_type(port_node, "port_identifier")[0])
-        in_decls = find_nodes_by_type(port_node, "input_declaration")
-        out_decls = find_nodes_by_type(port_node, "output_declaration")
-
-        if in_decls:
-            direction = "input"
-        elif out_decls:
-            direction = "output"
-        else:
+    # A non-ANSI declaration names its ports in a list, and an ANSI one
+    # without a direction takes the one before it: input [7:0] a, b
+    direction, width = None, 1
+    for port_node in find_nodes_by_type(module_decl_node, "port_declaration") + \
+            find_nodes_by_type(module_decl_node, "ansi_port_declaration"):
+        header = (find_nodes_by_type(port_node, "port_direction")
+                  + find_nodes_by_type(port_node, "input_declaration")
+                  + find_nodes_by_type(port_node, "output_declaration"))
+        if header:
+            direction = parse_text(header[0]).split()[0]
+            ranges = find_nodes_by_type(port_node, "constant_range")
+            bounds = [eval_expr(parse_text(e), variables)
+                      for e in ranges[0].named_children] if ranges else [0]
+            width = max(bounds) - min(bounds) + 1
+        elif port_node.type == "port_declaration":
+            continue
+        if direction not in ("input", "output"):
             continue
 
-        widths = [eval_expr(parse_text(w), variables)
-                  for w in find_nodes_by_type(port_node, "constant_expression")]
-        width = max(widths) - min(widths) + 1 if widths else 1
-
-        ports.append({
-            "name": name,
-            "direction": direction,
-            "width": width
-        })
+        names = (find_nodes_by_type(port_node, "port_identifier")
+                 or find_nodes_by_type(port_node, "list_of_variable_identifiers")[0].named_children)
+        ports += [{"name": parse_text(n), "direction": direction, "width": width} for n in names]
 
     return ports
 
 
 def parse_verilog(verilog, top=None):
     """
-    Parse module names and instances from a Verilog file, and the ports of
-    top (the last module by default). Library modules, such as Catapult
-    shifters, size ports with Verilog this parser does not evaluate.
+    Parse module names, texts and instances from a Verilog file, or a list of
+    files read as one, and the ports of top (the last module by default).
+    Library modules, such as Catapult shifters, size ports with Verilog this
+    parser does not evaluate.
     """
+    files = verilog if isinstance(verilog, list) else [verilog]
     parser = Parser(Language(tree_sitter_verilog.language()))
-    root_node = parser.parse(Path(verilog).read_bytes()).root_node
+    root_node = parser.parse(b"\n".join(Path(f).read_bytes() for f in files)).root_node
 
     module_decl_nodes = find_nodes_by_type(root_node, "module_declaration")
     top = top or parse_module_name(module_decl_nodes[-1])
@@ -104,7 +106,7 @@ def parse_verilog(verilog, top=None):
             for n in find_nodes_by_type(module_decl_node, "module_instantiation")
         ]
 
-        module = {"name": module_name, "instances": instances}
+        module = {"name": module_name, "instances": instances, "text": parse_text(module_decl_node)}
         if module_name == top:
             module["ports"] = parse_module_ports(module_decl_node)
         parsed_modules.append(module)

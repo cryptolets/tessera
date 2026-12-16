@@ -6,7 +6,7 @@ from graphlib import TopologicalSorter
 
 from tessera.const import HW_CONSTRAINTS_PARAMS
 from tessera.models.design import Design, PARAMS_MAPPED_TO_STRUCT
-from tessera.models.kernel import Kernel
+from tessera.models.kernel import Kernel, KernelConfig
 from tessera.models.sweep import parse_dep_key
 from tessera.parser.cpp import live_instances
 from tessera.package import load_built
@@ -28,6 +28,10 @@ def resolve_kernels(kernels, kernel_name, blackbox):
         # A blackbox cannot tell a call from an idle cycle, so state would drift
         if kernels[dep].config.stateful:
             raise ValueError(f"cannot blackbox '{dep}': it is stateful, so keep it inline")
+        # The parent's C++ runs the child's, which a stub does not compute
+        if kernels[dep].stub_only:
+            raise ValueError(f"cannot blackbox '{dep}': its rtl_org has no C++ model, "
+                             f"add impl/{dep}_impl.h")
 
 
 def descendants(graph, name):
@@ -170,6 +174,13 @@ def resolve_designs(parent_kernel, parent_designs, kernels, kernel_designs, grap
         if parent.pinned:
             continue
         instances = live_instances(parent, parent_kernel)
+
+        # Inlined, an rtl_org kernel would be its C++, not its RTL. The C++
+        # also runs what a blackboxed child holds, which is not inlined here.
+        for name in sorted(instances.keys() - descendants(graph, parent_kernel.name)):
+            if KernelConfig.load(Kernel.find(name)).rtl_org:
+                raise ValueError(f"{parent_kernel.name} inlines '{name}', which has rtl_org; "
+                                 f"blackbox it with flags.blackbox")
 
         for child_name in parent_kernel.blackbox:
             if child_name not in instances:

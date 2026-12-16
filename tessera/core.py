@@ -142,6 +142,9 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
 
     # automatic dependency resolution and scheduling
     schedule = get_schedule(kernel, flattened_sweep, sweep_flags, hashes=designs)
+    if to == "cpp" and schedule[-1][0].stub_only:
+        logging.error(f"{kernel} has rtl_org and no C++ model, so it has no cpp stage")
+        return False
     if designs:
         logging.info(f"Building {len(schedule[-1][1])} of {len(flattened_sweep)} designs "
                      f"of {kernel} (--designs)")

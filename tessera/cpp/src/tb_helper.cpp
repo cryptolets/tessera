@@ -11,6 +11,26 @@ vector<string> run_per_row(vector<string>& samples_row) {
 }
 */
 
+static string goldens_file;
+static bool goldens_stream = false;
+
+static void set_goldens(string samples_file, bool stream) {
+  goldens_file = samples_file.substr(0, samples_file.rfind('/') + 1) + "goldens.csv";
+  goldens_stream = stream;
+}
+
+vector<string> next_golden_row() {
+  static csv_t goldens;
+  static size_t at = 0;
+  if (at == 0) {
+    ReadCSV_Samples(goldens_file, goldens);
+    // A stream's rows start with the test id, which the outputs do not hold
+    if (goldens_stream)
+      for (auto &row : goldens) row.erase(row.begin());
+  }
+  return goldens.at(at++);
+}
+
 // A generic testbench runner 
 void run_tb(
   vector<string> (*run_per_row)(vector<string>& samples_row),
@@ -26,6 +46,7 @@ void run_tb(
     cerr << __FILE__ << ":" << __LINE__ << " - Failed to read input samples" << endl;
     return;
   }
+  set_goldens(samples_file, false);
 
   // Loop through samples, applying them to the function
   for (auto &samples_row : samples) {
@@ -50,6 +71,7 @@ void run_tb_stream(
     cerr << __FILE__ << ":" << __LINE__ << " - Failed to read input samples" << endl;
     return;
   }
+  set_goldens(samples_file, true);
 
   size_t i = 0;
   while (i < samples.size()) {

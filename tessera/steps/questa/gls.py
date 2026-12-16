@@ -9,7 +9,7 @@ from tessera.models.config import RunConfig
 from tessera.steps.base import Step, empty_dir
 from tessera.steps.questa.sim import run_questa, scverify_makefile, solution_dir
 from tessera.steps.questa.libs import CELL_LIB, build_cells, questa_env
-from tessera.const import CELLS_DIR
+from tessera.const import CELLS_DIR, GOLDENS_PATH, SAMPLES_PATH
 from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
 
@@ -121,6 +121,9 @@ class QuestaSimGLS(Step):
             ADDED_VLOGLIBS=cells_dir / CELL_LIB,
             SIMLIBS_V="", # blank because gate level netlist doesn't need designware simulation models
             CCS_VCD_FILE=activity_path(design, activity).resolve(),
+            # The hls step sets these only when it runs the C++ test
+            INVOKE_ARGS=f"{(design.build_dir / SAMPLES_PATH).resolve()} "
+                        f"{(design.build_dir / GOLDENS_PATH.with_name('outputs_gls.csv')).resolve()}",
         )
 
         # Catapult's fixup drops the (DIVIDER /) line, which PrimePower then

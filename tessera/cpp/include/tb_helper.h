@@ -39,6 +39,9 @@ void run_tb_stream(
     string output_file
 );
 
+// The next row of goldens.csv, beside the samples, for a stub that replays it
+vector<string> next_golden_row();
+
 int ReadCSV_Samples(string filename, csv_t &samples);
 bool WriteCSV_Samples(string oFileName, csv_t &samples);
 

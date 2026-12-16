@@ -66,9 +66,9 @@ def write_package(design, kernel, combinational):
     if sdc.exists():
         (package_dir / f"{kernel.name}.sdc").write_text(sdc.read_text())
 
-    # For combinational kernels we use the module which is named after the kernel
-    # For sequential kernels we use the last/top module
-    modules = parse_verilog(rtl, kernel.name if combinational else None)
+    # The module named after the kernel: a combinational kernel's CCORE, or a
+    # sequential kernel's top, which need not come last once rtl_org replaced it
+    modules = parse_verilog(rtl, kernel.name)
     module, ports = next((m["name"], m["ports"]) for m in modules if "ports" in m)
 
     # A CCORE reports its own row in the BOM, apart from the wrapper's totals
@@ -92,6 +92,10 @@ def write_package(design, kernel, combinational):
         "children": [f"{name}/{h}" for name, deps in design.deps.items() for h in deps],
         **metrics,
     }
+    if kernel.config.rtl_org:
+        manifest["rtl_org"] = kernel.config.rtl_org
+        if kernel.config.rtl_latency is not None:
+            manifest["latency"] = kernel.config.rtl_latency
 
     (package_dir / "manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 

@@ -16,8 +16,15 @@ DEFAULT_DECL_OUTPUT_TYPE = "ac_int<_BITWIDTH+1, false>"
 DEFAULT_OUTPUT_TYPE = "ac_int<BITWIDTH+1, false>"
 DEFAULT_EDGE_CASES = ["0, 0", "max_val, max_val", "0, max_val", "max_val, 0", "mid_val, mid_val"]
 
+RTL_DEFAULT_WIDTH = 64
+RTL_DEFAULT_INPUTS = [
+    {"name": "x", "type": f"ac_int<{RTL_DEFAULT_WIDTH}, false>", "width": str(RTL_DEFAULT_WIDTH)},
+    {"name": "y", "type": f"ac_int<{RTL_DEFAULT_WIDTH}, false>", "width": str(RTL_DEFAULT_WIDTH)},
+]
+RTL_DEFAULT_OUTPUT_TYPE = f"ac_int<{RTL_DEFAULT_WIDTH}, false>"
 
-def new(kernel, level, force=False):
+
+def new(kernel, level, force=False, rtl=False):
     p = Path("kernels", level, kernel)
     if p.exists() and not force:
         print(f"Kernel '{kernel}' already exists at {p}. Use --force to overwrite.")
@@ -25,15 +32,20 @@ def new(kernel, level, force=False):
 
     ctx = {
         "kernel": kernel,
-        "inputs": DEFAULT_INPUTS,
+        "rtl": rtl,
+        "inputs": RTL_DEFAULT_INPUTS if rtl else DEFAULT_INPUTS,
         "template_params": DEFAULT_TEMPLATE_PARAMS,
         "template_args": DEFAULT_TEMPLATE_ARGS,
         "decl_output_type": DEFAULT_DECL_OUTPUT_TYPE,
-        "output_type": DEFAULT_OUTPUT_TYPE,
+        "output_type": RTL_DEFAULT_OUTPUT_TYPE if rtl else DEFAULT_OUTPUT_TYPE,
         "edge_cases": DEFAULT_EDGE_CASES,
+        "rtl_width": RTL_DEFAULT_WIDTH,
     }
 
-    render("kernel.h.j2", p / "impl" / f"{kernel}_impl.h", **ctx)
+    if rtl:
+        render("kernel.v.j2", p / "rtl" / f"{kernel}.v", **ctx)
+    else:
+        render("kernel.h.j2", p / "impl" / f"{kernel}_impl.h", **ctx)
     render("kernel_tb.cpp.j2", p / f"{kernel}_tb.cpp", **ctx)
     render("gen_samples.py.j2", p / "gen_samples.py", **ctx)
     render("kernel.yaml.j2", p / "kernel.yaml", **ctx)

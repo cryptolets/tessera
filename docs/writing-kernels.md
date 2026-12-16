@@ -145,6 +145,10 @@ If the sweep lists a `stateful` child, Tessera stops with an error before it run
 
 A child with value ports does not change. A streaming parent can use it as an `ac_blackbox`, and DC links its `.ddc`.
 
+## Use RTL in place of HLS
+
+A kernel can use hand-written RTL, or RTL that you edited after HLS. Set `rtl_org` in `kernel.yaml`. [RTL kernels](rtl-kernels/README.md) describes the keys, the modes, and the port rules.
+
 ## Add samples and a testbench
 
 The sample generator supplies inputs and expected outputs. The testbench runs the implementation on those same inputs. In the generated `gen_samples.py`, import the reference function:

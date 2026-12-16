@@ -8,8 +8,9 @@ from tessera.status import write_status
 from tessera.steps.base import Step
 from tessera.helpers.archive import archive_run
 from tessera.helpers.others import log_elapsed
-from tessera.steps.catapult.comb import COMB_CHK_EXIT, mark_combinational
+from tessera.steps.catapult.comb import COMB_CHK_EXIT, is_combinational, mark_combinational
 from tessera.steps.catapult.package import write_package
+from tessera.steps.catapult.swap import swap_rtl_org
 from tessera.steps.gen.codegen import gen_catapult_design_tcl, gen_kernel_top
 
 
@@ -54,8 +55,8 @@ class CatapultHLS(Step):
         return {
             **run_inst.sweep_flags,
             # The test runs inside catapult and is cheap, so a range that
-            # synthesizes always includes it
-            "test_cpp": has_stage("cpp", "gen", run_inst.to),
+            # synthesizes always includes it. A stub has no C++ to test.
+            "test_cpp": has_stage("cpp", "gen", run_inst.to) and not kernel.stub_only,
             # Stopping at cpp leaves catapult nothing to do after the test
             "test_cpp_only": run_inst.to == "cpp",
             # FPGA "syn" is Vivado inside Catapult. Run it only for the target.
@@ -89,7 +90,9 @@ class CatapultHLS(Step):
         # An output from an old run must not stand for this one
         self.cpp_output(design).unlink(missing_ok=True)
 
-        if kernel.config.force_combinational:
+        # gen clears the mark, so a mark left here means design.tcl is already
+        # combinational and a rerun from hls must keep it
+        if kernel.config.force_combinational or is_combinational(design.build_dir):
             combinational = True
         else:
             # First Catapult run
@@ -114,6 +117,12 @@ class CatapultHLS(Step):
         # A parent blackboxes the design through its package, so only a
         # successful run leaves one
         if return_code == 0 and not self.flags(run_inst, kernel)["test_cpp_only"]:
-            write_package(design, kernel, combinational)
+            try:
+                if kernel.config.rtl_org:
+                    swap_rtl_org(design, kernel, combinational)
+                write_package(design, kernel, combinational)
+            except ValueError as e:
+                logging.error(e)
+                return_code = 1
 
         return log_elapsed(self.name, design_name, return_code, start_time)

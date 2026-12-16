@@ -6,11 +6,19 @@ One line with the math, then how it is computed and the variants a parameter pic
 
 | port | direction | width |
 |------|-----------|-------|
+{% if rtl %}
+| `x`      | in        | `{{ rtl_width }}` |
+| `y`      | in        | `{{ rtl_width }}` |
+| `result` | out       | `{{ rtl_width }}` |
+{% else %}
 | `x`  | in        | `BITWIDTH` |
+{% endif %}
 
 Sweep design parameters:
 
+{% if not rtl %}
 - `bitwidth` — the width of the inputs
+{% endif %}
 - `period` — the target clock period, in ns
 - `tech_type` — the target technology node or FPGA part
 - `ii` — the initiation interval, the number of cycles between two accepted inputs
@@ -23,9 +31,15 @@ The child kernels this kernel uses, with their parameters and what each computes
 
 The edge cases, how the random samples are spread, and what the golden output is and where it is computed.
 
+{% if rtl %}
+## RTL Generation and Simulation
+
+Verifies `rtl/{{ kernel }}.v` against `goldens.csv` (`cpp` is skipped unless `impl/{{ kernel }}_impl.h` is provided).
+{% else %}
 ## HLS RTL Generation and Simulation
 
 Verifies the C++, generates the RTL with HLS, then verifies the RTL with the same testbench.
+{% endif %}
 
 ```
 python -m tessera run {{ kernel }} -s sweeps/{{ kernel }}.yaml --to rtl

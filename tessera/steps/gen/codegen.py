@@ -85,6 +85,12 @@ def gen_kernel_top(design, kernel, combinational=False, out_dir=None):
         template_args=template_args,
     )
 
+    stub = out_dir / 'include' / f'{kernel.name}_impl.h'
+    if kernel.stub_only:
+        render("rtl_stub.h.j2", stub, kernel=kernel.name, params=kernel.impl_spec["run_params"])
+    else:
+        # A stub left from before the kernel had a C++ model would shadow it
+        stub.unlink(missing_ok=True)
     render("kernel_top.h.j2", out_dir / 'include' / f'{kernel.name}_top.h', **ctx)
     render("kernel.cpp.j2", out_dir / 'src' / f'{kernel.name}_top.cpp', **ctx)
     

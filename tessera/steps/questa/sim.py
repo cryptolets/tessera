@@ -2,8 +2,13 @@
 What the rtl and gls steps share: both run the SCVerify makefile
 Catapult writes during hls, so neither needs a Catapult license
 """
+from tessera.const import SAMPLES_PATH
 from tessera.helpers.proc import TIMEOUT_EXIT
 from tessera.steps.questa.libs import questa_env
+
+# SCVerify's deadlock check does not trip when an RTL never raises its output
+# triosy, so the simulated time is capped at this many cycles per sample
+MAX_CYCLES_PER_SAMPLE = 10000
 
 
 def sim_passed(code, log_path):
@@ -33,13 +38,16 @@ def run_questa(step, design, kernel, makefile, log_path, env=None, reset=None, *
     Run the makefile's sim target in Questa, and return whether it passed.
     make_vars override the makefile's own, e.g. ADDED_VLOGLIBS or VLOG_DEFS.
     """
+    samples = design.build_dir / SAMPLES_PATH
+    cycles = MAX_CYCLES_PER_SAMPLE * len(samples.read_text().splitlines())
+    max_ns = {"SCVerify_MAX_SIM_TIME": str(round(cycles * design.design["period"]))}
     code = step.run_tool(
         design,
         ["make", "-f", str(makefile.resolve()), "SIMTOOL=msim",
          *(f"{name}={value}" for name, value in make_vars.items()), "sim"],
         log_path,
         cwd=solution_dir(design, kernel),
-        env={**questa_env()[1], **(env or {})},
+        env={**questa_env()[1], **max_ns, **(env or {})},
         passed=sim_passed,
         reset=reset,
     )
