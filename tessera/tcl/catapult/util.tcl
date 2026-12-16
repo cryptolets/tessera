@@ -41,6 +41,54 @@ proc set_clock {period {clock_uncertainty_ratio 0}} {
     ]
 }
 
+# After set_tech_lib, which removes every library first
+proc add_sram_libs {lib_dirs macros} {
+    foreach dir $lib_dirs {
+        solution options set ComponentLibs/SearchPath $dir -append
+    }
+    foreach macro $macros {
+        solution library add $macro
+    }
+}
+
+# The resource of a kernel array. Catapult prefixes the C++ name with the
+# object and function that hold it, e.g. inst.run:mem:rsc, so it is looked up.
+proc memory_rsc {top_class array} {
+    set found {}
+    foreach p [directive get /$top_class/run/*/MAP_TO_MODULE -match glob -return path] {
+        set rsc [string range $p 0 end-[string length /MAP_TO_MODULE]]
+        if {[regexp "\[/.:\][string map [list . {\.}] $array]:rsc\$" $rsc]} {
+            lappend found $rsc
+        }
+    }
+    if {[llength $found] != 1} {
+        error "memory $array: want one array resource under /$top_class/run, found: $found"
+    }
+    return [lindex $found 0]
+}
+
+# directives is a list of array, then that array's name value pairs
+proc map_memories {top_class directives} {
+    foreach {array opts} $directives {
+        set rsc [memory_rsc $top_class $array]
+        foreach {name value} $opts {
+            directive set $rsc $name $value
+        }
+    }
+}
+
+# Each entry is an array and the access pairs whose order Catapult may
+# ignore, as its kernel.yaml gives them, e.g. {mem {read write}}
+proc ignore_precedences {top_class arrays} {
+    foreach entry $arrays {
+        lassign $entry array pairs
+        set leaf [lindex [split [memory_rsc $top_class $array] /] end]
+        foreach {from to} $pairs {
+            ignore_memory_precedences -from *${from}_mem(${leaf}* -to *${to}_mem(${leaf}*
+        }
+    }
+}
+
 proc is_fpga {tech_type} {
     # all fpga tech types start with "fpga"
     return [string match "fpga*" $tech_type]

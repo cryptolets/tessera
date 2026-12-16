@@ -5,6 +5,7 @@ import yaml
 from pathlib import Path
 
 from tessera.models.config import RunConfig
+from tessera.models.sram import macro_files
 from tessera.templating import render
 from tessera.steps.questa.gls import activity_path
 
@@ -37,5 +38,6 @@ def gen_power_tcl(design, kernel, run_inst):
         dut_path=manifest["dut_path"],
         clock=None if manifest["combinational"] else "clk",
         target_library=str(Path(tech.lib_db).expanduser()),
+        sram_dbs=macro_files(design.design["tech_type"], manifest, "db"),
         max_cores=run_inst.threads_per_process,
     )

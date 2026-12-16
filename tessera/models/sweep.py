@@ -1,17 +1,19 @@
 """
 Pydantic models for sweep files.
 """
+import itertools
 import logging
 import re
 from typing import Literal, Optional, Union, get_args
 
 import yaml
-from pydantic import BaseModel, model_validator, ConfigDict
+from pydantic import BaseModel, PositiveInt, model_validator, ConfigDict
 
 from tessera.const import ARB_FIELD, KERNELS_DIR
 from tessera.models.common import (load_and_validate_yaml, load_catapult_directives,
                                    load_curves, is_fpga)
 from tessera.models.config import RunConfig
+from tessera.models.sram import MemorySpec, memory_spec
 
 # The settings deps can give one child kernel, in ns
 # use pins a built design (its hash or archive) as the child, so the parent
@@ -55,11 +57,11 @@ def _check_kernel(block, kernel):
         raise ValueError(f"{block}: unknown kernel '{kernel}'")
 
 
-def _design_key(kernel):
-    "A kernel's design_key, read without the kernel model for the same reason"
+def _kernel_yaml(kernel):
+    "A kernel's raw kernel.yaml, read without the kernel model to avoid an import cycle"
     path = next(level / kernel / "kernel.yaml" for level in KERNELS_DIR.iterdir()
                 if (level / kernel).is_dir())
-    return (yaml.safe_load(path.read_text()) or {}).get("design_key", [])
+    return yaml.safe_load(path.read_text()) or {}
 
 
 def _check_directive_value(key, value, spec):
@@ -109,6 +111,14 @@ class Sweep(BaseModel):
     # Catapult directives for one kernel, e.g. {l1_mod_mul: {CLOCK_OVERHEAD: [0]}}.
     # Allowed names and values are in tessera/tcl/catapult/directives.yaml
     catapult: Optional[dict[str, dict[str, list]]] = None
+
+    # Overrides of a kernel's kernel.yaml memories, per array and field,
+    # e.g. {my_kernel: {mem: {impl: [sp, rfsp], banks: [1, 4]}}}
+    memories: Optional[dict[str, dict[str, dict[str, list]]]] = None
+
+    # The size of a memory primitive: the words of an l0_sram, the depth of an l0_fifo
+    words: Optional[list[PositiveInt]] = None
+    depth: Optional[list[PositiveInt]] = None
 
     # A named curve fixes n to its own bitwidth; arb_field follows n
     field: Optional[list[str]] = None
@@ -198,7 +208,7 @@ class Sweep(BaseModel):
             kernel, selector = parsed
             _check_kernel("deps", kernel)
             # The schedule knows an instance only by its params
-            outside = set(selector) - set(_design_key(kernel))
+            outside = set(selector) - set(_kernel_yaml(kernel).get("design_key", []))
             if outside:
                 raise ValueError(f"deps.{name}: {', '.join(sorted(outside))} is not in the "
                                  f"design_key of {kernel}, so it cannot pick an instance")
@@ -226,6 +236,24 @@ class Sweep(BaseModel):
                                      f"pick from: {', '.join(sorted(allowed))}")
                 for value in values:
                     _check_directive_value(f"catapult.{kernel}.{name}", value, allowed[name])
+        return self
+
+    @model_validator(mode="after")
+    def _check_memories(self):
+        for kernel, arrays in (self.memories or {}).items():
+            _check_kernel("memories", kernel)
+            declared = _kernel_yaml(kernel).get("memories") or {}
+            for name, fields in arrays.items():
+                if name not in declared:
+                    raise ValueError(f"memories.{kernel}: {kernel} declares no memory {name}")
+                for field in fields:
+                    if field not in MemorySpec.model_fields:
+                        raise ValueError(f"memories.{kernel}.{name}: unknown {field}, pick from: "
+                                         f"{', '.join(MemorySpec.model_fields)}")
+                # Fields depend on one another, so each combination the sweep makes is checked
+                for values in itertools.product(*fields.values()):
+                    memory_spec(f"memories.{kernel}.{name}",
+                                {**declared[name], **dict(zip(fields, values))})
         return self
 
     @model_validator(mode="after")

@@ -145,6 +145,10 @@ If the sweep lists a `stateful` child, Tessera stops with an error before it run
 
 A child with value ports does not change. A streaming parent can use it as an `ac_blackbox`, and DC links its `.ddc`.
 
+## Map an array to SRAM macros
+
+See [Memories](memories.md) for details on how to implement on-chip SRAM.
+
 ## Use RTL in place of HLS
 
 A kernel can use hand-written RTL, or RTL that you edited after HLS. Set `rtl_org` in `kernel.yaml`. [RTL kernels](rtl-kernels/README.md) describes the keys, the modes, and the port rules.

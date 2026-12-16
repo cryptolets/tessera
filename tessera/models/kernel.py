@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from tessera.const import BUILD_DIR, KERNELS_DIR
 from tessera.models.common import load_and_validate_yaml
 from tessera.models.ports import FIXED_VALUE
+from tessera.models.sram import MemorySpec
 from tessera.parser.cpp import parse_header
 from tessera.parser.verilog import parse_verilog
 
@@ -27,6 +28,9 @@ class KernelConfig(BaseModel):
     # RTL that replaces Catapult's after hls, with the same ports as Catapult's shell
     rtl_org: Optional[Union[str, list[str]]] = None
     rtl_latency: Optional[int] = Field(None, ge=0) # The manifest latency, in place of Catapult's
+    # Arrays by their C++ name, e.g. mem. Catapult's own name, e.g. inst.run:mem,
+    # picks one where several arrays share the C++ name.
+    memories: dict[str, MemorySpec] = {}
 
 
     @model_validator(mode="after")
@@ -37,6 +41,15 @@ class KernelConfig(BaseModel):
             self.force_sequential = True
         if self.force_combinational and self.force_sequential:
             raise ValueError("force_combinational and force_sequential cannot both be true")
+        return self
+
+    @model_validator(mode="after")
+    def _check_memories(self):
+        # A CCORE holds no memory resource, so a memory kernel stays sequential
+        if self.memories:
+            if self.force_combinational:
+                raise ValueError("a kernel with memories cannot be force_combinational")
+            self.force_sequential = True
         return self
 
     @model_validator(mode="after")

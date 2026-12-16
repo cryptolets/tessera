@@ -2,8 +2,12 @@
 What the rtl and gls steps share: both run the SCVerify makefile
 Catapult writes during hls, so neither needs a Catapult license
 """
+import yaml
+
 from tessera.const import SAMPLES_PATH
 from tessera.helpers.proc import TIMEOUT_EXIT
+from tessera.models.config import RunConfig
+from tessera.models.sram import vlog_defines
 from tessera.steps.questa.libs import questa_env
 
 # SCVerify's deadlock check does not trip when an RTL never raises its output
@@ -41,6 +45,14 @@ def run_questa(step, design, kernel, makefile, log_path, env=None, reset=None, *
     samples = design.build_dir / SAMPLES_PATH
     cycles = MAX_CYCLES_PER_SAMPLE * len(samples.read_text().splitlines())
     max_ns = {"SCVerify_MAX_SIM_TIME": str(round(cycles * design.design["period"]))}
+
+    # SRAM Verilog sim models fail internal timing checks without their defines
+    manifest_path = design.build_dir / "package" / "manifest.yaml"
+    if manifest_path.exists() and (yaml.safe_load(manifest_path.read_text()) or {}).get("sram_macros"):
+        defs = vlog_defines(RunConfig.load().tech[design.design["tech_type"]])
+        if defs:
+            make_vars.setdefault("VLOG_DEFS", " ".join(defs))
+
     code = step.run_tool(
         design,
         ["make", "-f", str(makefile.resolve()), "SIMTOOL=msim",

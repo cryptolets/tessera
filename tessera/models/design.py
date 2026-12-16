@@ -1,6 +1,9 @@
 import copy
 import hashlib
+from functools import cached_property
 
+from tessera.const import KERNEL_KEYS
+from tessera.models.sram import map_memories
 from tessera.structs.field import get_field
 from tessera.structs.hamming import gen_hamming_const
 
@@ -26,6 +29,11 @@ class Design:
         self.build_dir = kernel.build_dir / self.get_hash(kernel.config.design_key)
         self.blackbox_module = f"{kernel.name}_{self.get_hash(kernel.config.design_key)}"
         self._attach_structs(kernel)
+
+    @cached_property
+    def memories(self):
+        "name -> (spec, MacroChoice or None), mapped once for all steps"
+        return map_memories(self, self.kernel)
 
     def _attach_structs(self, kernel):
         """
@@ -79,7 +87,7 @@ class Design:
         keys = design_key or list(self.design)
         # Per-kernel timing changes the hardware below, whatever the kernel
         if design_key:
-            keys = [*keys, *sorted(k for k in self.design if k.startswith(("deps.", "catapult.", "flags.")))]
+            keys = [*keys, *sorted(k for k in self.design if k.startswith(KERNEL_KEYS))]
 
         # A parameter the sweep did not give this design names nothing, so a
         # multiplier that never splits carries no base width

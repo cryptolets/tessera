@@ -4,7 +4,7 @@ date
 set_host_options -max_cores {{ max_cores }}
 
 set target_library {{ target_library }}
-set link_library {* {{ target_library }} dw_foundation.sldb standard.sldb}
+set link_library {* {{ target_library }} dw_foundation.sldb standard.sldb{% for db in sram_dbs %} {{ db }}{% endfor %}}
 set synthetic_library {dw_foundation.sldb standard.sldb}
 
 set search_path [concat * $search_path]

@@ -1,0 +1,14 @@
+sweep:
+  words: [256]
+  bitwidth: [64]
+  tech_type: [gf12_highperf]
+  period: [1.0]
+  ii: [1]
+  memories:
+    l0_sram:
+      mem:
+        impl: [2p, rf2p, dp]
+
+flags:
+  num_test_samples: 100
+  syn_sel: all

@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 import yaml
 
@@ -20,7 +21,13 @@ class Generate(Step):
         Setup ran once per kernel to write kernel.tcl
         """
         kernel.build_dir.mkdir(parents=True, exist_ok=True)
-        gen_catapult_kernel_tcl(CatapultHLS.flags(run_inst, kernel), kernel, run_inst)
+        # A memory no macro fits stops the run here, before any tool starts
+        for design in designs:
+            for name, (spec, c) in design.memories.items():
+                line = f"{c.tiles} x {c.macro} (area={c.area_um2:.1f})" if c else spec.impl
+                logging.info(f"{design.kernel.name} {design.build_dir.name}: {name} -> {line}")
+        gen_catapult_kernel_tcl(CatapultHLS.flags(run_inst, kernel), kernel, run_inst,
+                                memories=any(design.memories for design in designs))
 
     def record(self, design, ok, kernel, run_inst):
         # A todo header stands in for a child that is not built yet, so the

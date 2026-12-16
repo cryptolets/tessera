@@ -31,6 +31,9 @@ ARB_FIELD = "arb_field" # arbitrary prime field, not tied to any curve
 # parameters that are hardware constrains, and not design parameters
 HW_CONSTRAINTS_PARAMS = ["tech_type", "period", "ii", "dep_period_ratio"]
 
+# Prefixes of per-kernel design keys, which steer the tools and name the build
+KERNEL_KEYS = ("deps.", "catapult.", "memories.", "flags.")
+
 # Catapult's design states, in the order a run goes through them
 CATAPULT_STATES = [
     "new",

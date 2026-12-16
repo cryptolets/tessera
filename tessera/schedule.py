@@ -7,6 +7,7 @@ from graphlib import TopologicalSorter
 from tessera.const import HW_CONSTRAINTS_PARAMS
 from tessera.models.design import Design, PARAMS_MAPPED_TO_STRUCT
 from tessera.models.kernel import Kernel, KernelConfig
+from tessera.models.sram import memory_specs
 from tessera.models.sweep import parse_dep_key
 from tessera.parser.cpp import live_instances
 from tessera.package import load_built
@@ -43,7 +44,7 @@ def descendants(graph, name):
 
 
 def block_kernel(key):
-    "The kernel a deps.* or catapult.* key sets, without any selector"
+    "The kernel a deps.*, catapult.* or memories.* key sets, without any selector"
     return parse_dep_key(key)[0] if key.startswith("deps.") else key.split(".")[1]
 
 
@@ -120,7 +121,8 @@ def child_design(parent, params, child_kernel, own, below=()):
     # one kernel never renames the builds of another
     design.update({k: v for k, v in deps.items() if block_kernel(k) in below})
     design.update({k: v for k, v in parent.design.items()
-                   if k.startswith("catapult.") and k.split(".")[1] in {child_kernel.name, *below}})
+                   if k.startswith(("catapult.", "memories."))
+                   and k.split(".")[1] in {child_kernel.name, *below}})
     for flag in ("flags.syn_passes", "flags.bb_syn_metrics"):
         design[flag] = parent.design[flag]
     design["flags.blackbox"] = ",".join(child_kernel.blackbox)
@@ -225,7 +227,7 @@ def get_schedule(kernel_name: str, designs: list[Design], flags: dict, hashes=No
     # Only the target and its blackboxed children are built on their own; a
     # setting for an inlined kernel would silently do nothing
     below = descendants(graph, kernel_name)
-    built = {"deps": below, "catapult": below | {kernel_name}}
+    built = {"deps": below, "catapult": below | {kernel_name}, "memories": below | {kernel_name}}
     for block, kernels_built in built.items():
         named = {block_kernel(k) for d in designs for k in d.design if k.startswith(f"{block}.")}
         for name in sorted(named - kernels_built):
@@ -258,6 +260,13 @@ def get_schedule(kernel_name: str, designs: list[Design], flags: dict, hashes=No
             design.attach(kernels[name])
             design.uses_blackboxes = bool(graph[name])
         resolve_designs(kernels[name], kernel_designs[name], kernels, kernel_designs, graph, matched)
+
+    # A parent's synthesis and simulation do not link a child's SRAM macros
+    for name in below:
+        for design in kernel_designs[name].values():
+            if any(s.uses_sram for s in memory_specs(design, kernels[name]).values()):
+                raise ValueError(f"{name}: a blackboxed child cannot use SRAM macros; "
+                                 f"set impl ff or catapult for its memories")
 
     # A selector that picks no instance is most likely a typo in a value
     selectors = {k for d in kernel_designs[kernel_name].values() for k in d.design

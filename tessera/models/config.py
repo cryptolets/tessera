@@ -26,6 +26,10 @@ class TechNode(BaseModel):
     lib_verilog: Optional[str] = None
     lib_verilog_defines: Optional[str] = None
 
+    # ASIC SRAM macros, see docs/memories.md
+    sram_dir: Optional[str] = None
+    sram_verilog_defines: Optional[str] = None
+
     # FPGA specific
     family: Optional[str] = None
     speed: Optional[str] = None

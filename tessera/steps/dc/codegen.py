@@ -6,6 +6,7 @@ import yaml
 from pathlib import Path
 
 from tessera.models.config import RunConfig
+from tessera.models.sram import macro_files
 from tessera.templating import render
 
 
@@ -69,6 +70,8 @@ def gen_dc_tcl(design, kernel, run_inst):
         io_delay=design.design.get("io_delay", ""),
         combinational=manifest["combinational"],
         target_library=str(Path(tech.lib_db).expanduser()),
+        # Each macro links from its .db as a black box
+        sram_dbs=macro_files(design.design["tech_type"], manifest, "db"),
         children=children,
         dont_touch=" ".join(c["dont_touch"] for c in children),
         max_cores=run_inst.threads_per_process,

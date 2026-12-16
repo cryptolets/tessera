@@ -111,7 +111,7 @@ Start with **Concepts** for the terms used throughout the framework, or **Kernel
 | Explore design choices | [Sweeps](docs/sweeps.md): select parameter combinations. [Using Tessera](docs/usage.md): choose stages and repeat or continue work. |
 | Compare results | [Analyze](docs/analyze.md): interpret area, timing, and power, then filter or export the results. |
 | Use generated hardware | [Packaging](docs/packaging.md): integrate RTL into your design or share it with another user. |
-| Add a hardware function | [Writing Kernels](docs/writing-kernels.md): create an implementation, testbench, and sweep. [Verification](docs/verification.md): understand the checks and investigate failures. |
+| Add a hardware function | [Writing Kernels](docs/writing-kernels.md): create an implementation, testbench, and sweep. [Memories](docs/memories.md): map arrays to SRAM macros. [Verification](docs/verification.md): understand the checks and investigate failures. |
 | Extend Tessera | [Architecture](docs/architecture.md): component responsibilities and tool integration. |
 
 ## Authors

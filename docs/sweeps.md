@@ -124,6 +124,17 @@ To change a Siemens Catapult directive for the target, add under `sweep`:
 
 The [directive catalog](../tessera/tcl/catapult/directives.yaml) lists supported names and values. Child directives apply only to children built as separate packages.
 
+To change a memory of a kernel, add under `sweep`:
+
+```yaml
+  memories:
+    my_kernel:
+      mem:
+        impl: [sp, rfsp]
+```
+
+Each value replaces the field in the `memories` entry of `kernel.yaml` and makes a new design. Read [Memories](memories.md) for details.
+
 To synthesize only selected designs and set the verification sample count, update these entries under `flags`:
 
 ```yaml

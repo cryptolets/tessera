@@ -97,6 +97,13 @@ def write_package(design, kernel, combinational):
         if kernel.config.rtl_latency is not None:
             manifest["latency"] = kernel.config.rtl_latency
 
+    # Names only: later steps find each macro's files through config.yaml's
+    # sram_dir, so no path or vendor data travels with the package
+    choices = {n: c for n, (_, c) in design.memories.items() if c}
+    if choices:
+        manifest["sram_macros"] = sorted({c.macro for c in choices.values()})
+        manifest["memories"] = {n: {"macro": c.macro, "tiles": c.tiles} for n, c in choices.items()}
+
     (package_dir / "manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 
 

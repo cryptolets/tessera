@@ -6,7 +6,7 @@ set power_analysis_mode time_based
 {% endif %}
 
 set_host_options -max_cores {{ max_cores }}
-set link_library "* {{ target_library }}"
+set link_library "* {{ target_library }}{% for db in sram_dbs %} {{ db }}{% endfor %}"
 
 read_verilog {{ netlist }}
 link_design {{ module }}

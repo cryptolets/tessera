@@ -256,6 +256,11 @@ def flatten_sweep(sweeps, path, reuse=False):
             for kernel, settings in (sweep.pop(block, None) or {}).items():
                 for name, values in settings.items():
                     sweep[f"{block}.{kernel}.{name}"] = values
+        # memories.<kernel>.<array>.<field>, one level deeper
+        for kernel, arrays in (sweep.pop("memories", None) or {}).items():
+            for name, fields in arrays.items():
+                for field, values in fields.items():
+                    sweep[f"memories.{kernel}.{name}.{field}"] = values
 
         # A parameter the sweep leaves out is not part of any design, so a kernel
         # that has no use for it carries nothing for it either
