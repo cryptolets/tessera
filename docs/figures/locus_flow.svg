@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="452" viewBox="0 0 1800 452" role="img" aria-labelledby="title description">
+  <title id="title">Locus — point-addition design sweep</title>
+  <desc id="description">Locus expands a sweep of point-addition designs. Each job uses Catapult HLS to generate RTL. Optional checks compare C++ and RTL results with Python reference outputs. Optional synthesis uses Design Compiler for ASICs or Vivado for FPGAs. The analysis compares area and latency for a curve.</desc>
+  <metadata>Locus 9114c52. Sources include run.py, utils/generate_sweep.py, tcl_cores/catapult_padd_core.tcl, utils/util.tcl and analyze.py.</metadata>
+  <defs>
+    <style>
+      text { font-family: "Liberation Sans", Arial, sans-serif; text-anchor: middle; fill: #10100e; }
+      .stage { font-family: "Liberation Serif", "Times New Roman", serif; font-size:32px; font-weight:700; }
+      .tool { font-size:25px; fill:#3c3932; }
+      .item { font-size:23px; fill:#2b2823; }
+      .head { font-size:26px; font-weight:700; }
+      .data { font-size:23px; font-weight:700; }
+      .code, .tag { font-family: "Liberation Mono", monospace; font-size:22px; }
+      .tag { font-weight:700; letter-spacing:2px; }
+      .ink { fill:none; stroke:#000; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+      .arrow, .detail, .line, .edge { stroke:black; fill:none; stroke-width:1.85; }
+      .arrow { stroke-width:2.35; marker-end:url(#mainTip); }
+      .detail { marker-end:url(#tip); }
+      .edge { stroke-width:1.4; }
+      .panel { stroke:black; stroke-width:1.65; }
+      .icon { stroke:black; stroke-width:2; stroke-linejoin:round; }
+    </style>
+    <marker id="tip" markerWidth="14" markerHeight="12" refX="13" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L14 6 0 12 3 6Z"/>
+    </marker>
+    <marker id="mainTip" markerWidth="17" markerHeight="14" refX="16" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L17 7 0 14 4 7Z"/>
+    </marker>
+  </defs>
+  <rect width="1800" height="452" fill="#FFFFFF"/>
+  <g id="regions">
+    <rect x="588" y="20" width="915" height="329" rx="5" fill="#F1F9FA"/>
+    <path class="edge" d="M588 109V25Q588 20 593 20H1498Q1503 20 1503 25V109M1503 238V344Q1503 349 1498 349H762M738 349H593Q588 349 588 344V238"/>
+    <text x="294" y="68" class="tag">LOCUS · POINT ADDITION</text>
+    <path class="edge" d="M26 60H109M479 60H562"/>
+    <text x="1045.5" y="68" class="tag">ONE JOB PER DESIGN</text>
+    <path class="edge" d="M617 60H888.5M1202.5 60H1474"/>
+    <text x="1655" y="68" class="tag">ANALYSIS</text>
+    <path class="edge" d="M1530 60H1575M1735 60H1780"/>
+  </g>
+  <g id="flow">
+    <path class="arrow" d="M210 172H366"/>
+    <text x="288" y="150" class="data">Choices</text>
+    <path class="arrow" d="M506 172H680"/>
+    <text x="593" y="150" class="data">Parallel jobs</text>
+    <path class="arrow" d="M820 172H980" stroke-dasharray="8 7"/>
+    <text x="900" y="150" class="data">RTL</text>
+    <text x="900" y="211" class="item">Optional</text>
+    <path class="arrow" d="M1120 172H1280" stroke-dasharray="8 7"/>
+    <text x="1200" y="150" class="data">Final RTL</text>
+    <text x="1200" y="211" class="item">Optional</text>
+    <path class="arrow" d="M1420 172H1590"/>
+    <text x="1505" y="150" class="data">Metrics</text>
+  </g>
+  <g id="curve" transform="translate(140 172)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#AED5F4"/>
+    <g class="ink">
+      <path d="M-38 0H38M-4 35V-35" stroke-width="1.6"/>
+      <path d="M34-33C17-9 11-9-4-15C-17-20-32-21-32 0C-32 21-17 20-4 15C11 9 17 9 34 33" stroke-width="2.7"/>
+      <path d="M-39-15H34" stroke-dasharray="4 4" stroke-width="2"/>
+      <circle cx="-25" cy="-15" r="4.7" fill="white"/><circle cx="-4" cy="-15" r="4.7" fill="white"/><circle cx="18" cy="-15" r="4.7" fill="white"/>
+    </g>
+    <text x="0" y="102" class="stage" style="font-size:30px">Point addition</text>
+    <text x="0" y="136" class="tool" style="font-size:23px">Curve + formula</text>
+  </g>
+  <g id="sweep" transform="translate(436 172)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#AED5F4"/>
+    <g class="ink">
+      <path d="M-32-21H32M-32 0H32M-32 21H32"/>
+      <circle cx="-13" cy="-21" r="8" fill="white"/>
+      <circle cx="15" r="8" fill="white"/>
+      <circle cx="-4" cy="21" r="8" fill="white"/>
+    </g>
+    <text x="0" y="102" class="stage" style="font-size:30px">Design sweep</text>
+    <text x="0" y="136" class="tool" style="font-size:23px">Arithmetic + target</text>
+  </g>
+  <g id="hls" transform="translate(750 172)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#AED5F4"/>
+    <g class="ink">
+      <path d="M-16-32V32M0-32V32M16-32V32M-32-16H32M-32 0H32M-32 16H32"/>
+      <rect x="-24" y="-24" width="48" height="48" rx="5" fill="white"/>
+      <path d="M-13-13H1V13H-13ZM7-13H14V-2H7ZM7 4H14V13H7Z" fill="#AED5F4" stroke-width="2"/>
+    </g>
+    <text x="0" y="102" class="stage" style="font-size:30px">Catapult HLS</text>
+    <text x="0" y="136" class="tool" style="font-size:23px">C++ to RTL</text>
+  </g>
+  <g id="rtl" transform="translate(1050 172)">
+    <circle r="56" class="icon" fill="#F6D396"/>
+    <g class="ink">
+      <path d="M0-33L27-23V-5Q27 17 0 34Q-27 17-27-5V-23Z" fill="white"/>
+      <path d="M-13-2L-3 8L14-10" stroke-width="4"/>
+    </g>
+    <text x="0" y="102" class="stage" style="font-size:30px">RTL check</text>
+    <text x="0" y="136" class="tool" style="font-size:23px">QuestaSim</text>
+  </g>
+  <g id="synthesis" transform="translate(1350 172)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#B5E5E1"/>
+    <g class="ink">
+      <path d="M-36-24H-26M-36-8H-26M-36 8H-26M-36 24H-26M-1-16H6V-8H13M-1 16H6V8H13M36 0H30"/>
+      <path d="M-26-30H-15A14 14 0 0 1-15-2H-26ZM-26 2H-15A14 14 0 0 1-15 30H-26ZM13-14H19A14 14 0 0 1 19 14H13Z" fill="white"/>
+    </g>
+    <text x="0" y="102" class="stage" style="font-size:30px">Synthesis</text>
+    <text x="0" y="136" class="tool" style="font-size:23px">ASIC or FPGA</text>
+  </g>
+  <g id="analysis" transform="translate(1660 172)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#6EC1CE"/>
+    <g class="ink">
+      <path d="M-32-33V32H35"/>
+      <path d="M-21-24L-13 3L2 15L27 20"/>
+      <circle cx="-21" cy="-24" r="4.6" fill="white"/><circle cx="-13" cy="3" r="4.6" fill="white"/>
+      <circle cx="2" cy="15" r="4.6" fill="white"/><circle cx="27" cy="20" r="4.6" fill="white"/>
+      <g fill="#10100e" stroke="none"><circle cx="2" cy="-9" r="3.5"/><circle cx="20" cy="-20" r="3.5"/><circle cx="29" cy="1" r="3.5"/></g>
+    </g>
+    <text x="0" y="102" class="stage" style="font-size:30px">Comparison</text>
+    <text x="0" y="136" class="tool" style="font-size:23px">Area vs. latency</text>
+  </g>
+  <g id="estimates">
+    <path class="detail" d="M750 320V371Q750 391 770 391H1640Q1660 391 1660 371V320"/>
+    <rect x="946" y="366" width="516" height="50" rx="5" fill="white"/>
+    <text x="1204" y="399" class="data">HLS estimates without synthesis</text>
+  </g>
+</svg>

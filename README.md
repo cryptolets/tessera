@@ -6,6 +6,8 @@ Point addition (PADD) on elliptic curves is a core operation in zero-knowledge p
 
 Locus is built as part of the [Cryptolets](https://cryptolets.org/) project, an NSF CIRC GRAND project.
 
+![Locus sweeps point-addition designs and compares their area and latency](docs/figures/locus_flow.svg)
+
 ## Setup
 
 - **Catapult HLS:** required to generate hardware. RTL verification uses QuestaSIM; downstream synthesis uses Design Compiler for ASICs or Vivado for FPGAs.
