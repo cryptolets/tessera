@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2360" height="924" viewBox="-20 0 2360 924" role="img" aria-labelledby="title description">
+  <title id="title">Tessera design flow from kernel and sweep to RTL, gates and power</title>
+  <desc id="description">Tessera expands the sweep and schedules child designs first. Catapult checks the C++ model and generates RTL. An optional hand-written implementation replaces the generated RTL before packaging. A kernel without a C++ model skips the C++ check. Vivado runs inside Catapult for FPGA synthesis. QuestaSim runs RTL simulation separately. For ASICs, Tessera selects all designs, the Pareto frontier or the smallest and fastest designs. Design Compiler maps the selected RTL to gates. Gate-level simulation records activity for PrimePower. All three checks use the same test samples. Tessera compares C++ and RTL outputs with Python goldens. SCVerify checks the gate netlist. Each design package holds the RTL, available constraints and a manifest of ports, parameters and results.</desc>
+  <metadata>Tessera dev/v2 aba009ee8dd09749f83ae9baf3fadf928db8ab60. Sources include tessera/core.py, tessera/steps, tessera/templates/kernel.tcl.j2 and tessera/parser/metrics.</metadata>
+  <defs>
+    <style>
+      text { font-family: "Liberation Sans", Arial, sans-serif; text-anchor: middle; fill: #10100e; }
+      .stage, .label { font-family: "Liberation Serif", "Times New Roman", serif; font-weight: 700; font-size: 32px; }
+      .tool { font-size: 25px; fill:#3c3932; }
+      .item, .datum { font-size: 23px; fill:#2b2823; }
+      .head, .source { font-size: 26px; font-weight: 700; }
+      .data { font-size:23px; font-weight:700; }
+      .code, .tag { font-family:"Liberation Mono", monospace; font-size:22px; }
+      .tag { font-weight:700; letter-spacing:2px; }
+      .left { text-anchor:start; }
+      .line { fill:none; stroke:#000; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+      .arrow, .flow, .result, .fpga, .input, .test { stroke:#000; fill:none; stroke-width:1.9; marker-end:url(#tip); }
+      .arrow, .flow { stroke-width:2.35; marker-end:url(#mainTip); }
+      .opt { stroke-dasharray:8 7; }
+      .panel { stroke:#000; stroke-width:1.65; }
+      .icon { stroke:#000; stroke-width:2; stroke-linejoin:round; }
+    </style>
+
+    <marker id="tip" markerWidth="14" markerHeight="12" refX="13" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L14 6 0 12 3 6Z"/>
+    </marker>
+    <marker id="mainTip" markerWidth="17" markerHeight="14" refX="16" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L17 7 0 14 4 7Z"/>
+    </marker>
+    <rect id="tile" x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#ffda82"/>
+    <g id="check">
+      <circle r="56" class="icon" fill="#ffb7a4"/>
+      <circle cx="37" cy="37" r="17.5" class="icon" fill="#fffef9"/>
+      <path d="M29 37l5 5 10-11" fill="none" stroke="black" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+
+    <g id="package">
+      <path d="M0-22L22-11V13L0 24 -22 13V-11Z" fill="#ffffff" stroke="black" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M-22-11L0 0 22-11M0 0V24M-11-16L11-5V5" fill="none" stroke="black" stroke-width="2" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <rect x="-20" width="2360" height="924" fill="#ffffff"/>
+  <g id="asic">
+    <rect x="1325" y="314" width="986" height="452" fill="#f5f2e9" rx="5"/>
+    <path d="M1325 384V319Q1325 314 1330 314H1477M1503 314H2137M2163 314H2306Q2311 314 2311 319V761Q2311 766 2306 766H1812M1788 766H1330Q1325 766 1325 761V499" fill="none" stroke="black" stroke-width="1.4"/>
+    <path d="M1345 347H1361M1453 347H1469" stroke="black" stroke-width="1.4"/>
+    <text class="tag" x="1407" y="355">ASIC</text>
+  </g>
+  <g id="inputs">
+    <rect x="28" y="29" width="614" height="129" rx="5" fill="#ffeabb" class="panel"/>
+    <path d="M335 29V158" stroke="black" stroke-width="1.4"/>
+    <text class="head" x="180" y="82">Kernel sources</text>
+    <text class="item" x="180" y="119">C++ · kernel.yaml</text>
+    <text class="head" x="490" y="82">Sweep + config</text>
+    <text class="item" x="490" y="119">Parameters · targets</text>
+    <path class="input" d="M180 158V201"/>
+    <path class="input" d="M490 158V169Q490 182 477 182H255Q242 182 242 195V201"/>
+    <rect x="28" y="205" width="285" height="106" rx="5" fill="#f5f2e9" class="panel"/>
+    <text class="head" x="170" y="248">Expand sweep</text>
+    <text class="item" x="170" y="281">Schedule children first</text>
+    <rect x="357" y="205" width="285" height="106" rx="5" fill="#fff" stroke-dasharray="8 6" class="panel"/>
+    <text class="head" x="500" y="248">Child packages</text>
+    <text class="item" x="500" y="281">Black-box interfaces</text>
+    <path class="input" d="M170 311V373"/>
+    <path d="M500 311V331Q500 344 487 344H170" fill="none" stroke="black" stroke-width="1.9" stroke-dasharray="8 7"/>
+    <circle cx="170" cy="344" r="5" fill="black"/>
+  </g>
+  <g id="package-and-metrics">
+    <rect x="678" y="29" width="1614" height="99" rx="5" fill="#c6de92" class="panel"/>
+    <use xlink:href="#package" x="728" y="79"/>
+    <text class="stage left" x="770" y="89">Design package</text>
+    <path d="M1038 29V128M1506 29V128" stroke="black" stroke-width="1.4"/>
+    <text class="head" x="1272" y="88">RTL + timing constraints</text>
+    <text class="code" style="font-weight:700" x="1651" y="87">manifest.yaml</text>
+    <text class="item" x="2011" y="87">Ports · parameters · metrics</text>
+    <path class="result" d="M830 177V133"/>
+    <path class="result" d="M1490 177V133"/>
+    <path class="result" d="M2150 177V133"/>
+    <path class="result" d="M830 374V284"/>
+    <path class="result" d="M1490 374V284"/>
+    <path class="result" d="M2150 374V284"/>
+    <rect x="678" y="177" width="304" height="103" rx="5" fill="#dce9ba" class="panel"/>
+    <text x="830" y="219" class="head">HLS estimates</text>
+    <text x="830" y="253" class="item">Area · latency · delay</text>
+    <rect x="1338" y="177" width="454" height="103" rx="5" fill="#dce9ba" class="panel"/>
+    <text x="1565" y="219" class="head">Synthesis results</text>
+    <text x="1565" y="253" class="item">Area · timing · estimated power</text>
+    <rect x="1820" y="177" width="472" height="103" rx="5" fill="#dce9ba" class="panel"/>
+    <text x="2056" y="219" class="head">Power breakdown</text>
+    <text x="2056" y="253" class="item">Switching · internal · leakage · total</text>
+  </g>
+  <g id="fpga">
+    <path class="fpga" d="M1159 160V133"/>
+    <rect x="998" y="160" width="322" height="137" rx="5" fill="#d7c6f5" class="panel"/>
+    <text class="head" x="1159" y="200">FPGA synthesis</text>
+    <text class="item" x="1159" y="235">Vivado in Catapult</text>
+    <text class="item" x="1159" y="269" style="font-size:21px">LUT/FF · DSP · BRAM · Carry</text>
+    <path class="fpga" d="M855 381V352Q855 335 872 335H1142Q1159 335 1159 318V302"/>
+  </g>
+  <g id="design-path">
+    <path d="M1526 381V364Q1526 348 1542 348H2097Q2113 348 2113 364V380" class="input"/>
+    <rect x="1690" y="327" width="260" height="41" rx="10" fill="#f5f2e9"/>
+    <text class="data" x="1820" y="355">Netlist + gate SDC</text>
+    <path class="flow" d="M242 444H428"/>
+    <text class="data" x="335" y="422">C++ wrappers</text>
+    <text class="item" x="335" y="482">Tool scripts</text>
+    <path class="flow" d="M572 444H758"/>
+    <text class="data" x="665" y="422">Verified C++</text>
+    <path class="flow" d="M902 444H1088"/>
+    <text class="data" x="995" y="422">RTL</text>
+    <text class="item" x="995" y="482" style="font-size:21px">SCVerify testbench</text>
+    <path class="flow" d="M1232 444H1418"/>
+    <text class="data" x="1325" y="422">Select designs</text>
+    <text class="item" x="1325" y="482">By HLS estimates</text>
+    <path class="flow" d="M1562 444H1748"/>
+    <text class="data" x="1655" y="422">Gate netlist</text>
+    <text class="item" x="1655" y="482">Replaces RTL</text>
+    <path class="flow" d="M1892 444H2078"/>
+    <text class="data" x="1985" y="422" style="font-size:21px">Switching activity</text>
+    <text class="item" x="1985" y="482">SAIF / VCD</text>
+  </g>
+  <g id="gen" transform="translate(170 444)">
+    <use xlink:href="#tile"/>
+    <g class="line">
+      <path d="M-13-30H13L27-16V18H-13Z" fill="#ffb7a4"/>
+      <path d="M-26-18H1L15-4V30H-26Z" fill="white"/>
+      <path d="M1-18V-4H15M-13 2L-19 9 -13 16M1 2L7 9 1 16M-4 1L-8 17" stroke-width="2"/>
+    </g>
+    <text class="stage" y="109">Code generation</text>
+    <text class="tool" y="146">Tessera</text>
+  </g>
+  <g id="cpp" transform="translate(500 444)">
+    <use xlink:href="#check"/>
+    <g class="line">
+      <rect x="-33" y="-26" width="62" height="46" rx="5" fill="white"/>
+      <path d="M-33-13H29M-25-19.5H-24M-17-19.5H-16M-9-19.5H-8" stroke-width="2"/>
+      <path d="M-20-3L-12 4 -20 11M-5 11H10"/>
+    </g>
+    <text class="stage" y="109">C++ check</text>
+    <text class="tool" y="146">Catapult</text>
+  </g>
+  <g id="hls" transform="translate(830 444)">
+    <use xlink:href="#tile"/>
+    <g class="line">
+      <path d="M-16-32V32M0-32V32M16-32V32M-32-16H32M-32 0H32M-32 16H32"/>
+      <rect x="-24" y="-24" width="48" height="48" rx="5" fill="white"/>
+      <path d="M-13-13H1V13H-13ZM7-13H14V-2H7ZM7 4H14V13H7Z" fill="#ffb7a4" stroke-width="2"/>
+    </g>
+    <text class="stage" y="109">High-level synthesis</text>
+    <text class="tool" y="146">Catapult</text>
+  </g>
+  <g id="rtl" transform="translate(1160 444)">
+    <use xlink:href="#check"/>
+    <g class="line">
+      <path d="M-34-6H-22V-23H2V-6H15V-23H29" stroke-width="3"/>
+      <path d="M-34 20H-11V4H11V20H29" stroke-width="3"/>
+    </g>
+    <text class="stage" y="109">RTL simulation</text>
+    <text class="tool" y="146">QuestaSim</text>
+  </g>
+  <g id="syn" transform="translate(1490 444)">
+    <use xlink:href="#tile"/>
+    <g class="line">
+      <path d="M-33-24H-24M-33-13H-24M-33 11H-24M-33 22H-24M-3-18H3V-6H9M-3 17H3V6H9M30 0H35" stroke-width="2"/>
+      <path d="M-24-29H-13A10.5 10.5 0 0 1-13-8H-24ZM-24 6H-13A10.5 10.5 0 0 1-13 27H-24Z" fill="white"/>
+      <path d="M9-11H19A11 11 0 0 1 19 11H9Z" fill="#ffb7a4"/>
+    </g>
+    <text class="stage" y="109">Logic synthesis</text>
+    <text class="tool" y="146">Design Compiler</text>
+  </g>
+  <g id="gls" transform="translate(1820 444)">
+    <use xlink:href="#check"/>
+    <g class="line">
+      <path d="M-33-18H-17M-33 3H-17M16-7H30V9"/>
+      <path d="M-17-26H-1A19 19 0 0 1-1 12H-17Z" fill="white"/>
+      <path d="M-32 27H-15V20H-3V27H9" stroke-width="2"/>
+    </g>
+    <text class="stage" y="109">Gate-level simulation</text>
+    <text class="tool" y="146">QuestaSim</text>
+  </g>
+  <g id="pwr" transform="translate(2150 444)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#ff905f"/>
+    <path d="M6-33L-23 5H-3L-8 33 24-7H4Z" fill="#fff7af" stroke="black" stroke-width="2" stroke-linejoin="round"/>
+    <text class="stage" y="109">Power analysis</text>
+    <text class="tool" y="146">PrimePower</text>
+  </g>
+  <g id="stage-details">
+    <path class="input" d="M170 610V642"/>
+    <path class="test" d="M500 610V642"/>
+    <path class="input opt" d="M830 646V610"/>
+    <path class="test" d="M1160 610V642"/>
+    <path class="input" d="M1490 646V610"/>
+    <path class="test" d="M1820 610V642"/>
+    <path class="input" d="M2150 646V610"/>
+    <rect x="28" y="646" width="284" height="100" rx="5" fill="#ffeabb" class="panel"/>
+    <text class="head" x="170" y="686">Python reference</text>
+    <text class="code" x="170" y="722">gen_samples.py</text>
+    <rect x="358" y="646" width="284" height="100" rx="5" fill="#ffd7cb" class="panel"/>
+    <text class="head" x="500" y="686">Compare outputs</text>
+    <text class="code" x="500" y="722">outputs_cpp.csv</text>
+    <rect x="688" y="646" width="284" height="100" rx="5" fill="#fff" stroke-dasharray="8 6" class="panel"/>
+    <text class="head" x="830" y="686">Custom RTL swap</text>
+    <text class="code" x="830" y="722">rtl_org</text>
+    <rect x="1018" y="646" width="284" height="100" rx="5" fill="#ffd7cb" class="panel"/>
+    <text class="head" x="1160" y="686">Compare outputs</text>
+    <text class="code" x="1160" y="722">outputs_rtl.csv</text>
+    <rect x="1348" y="646" width="284" height="100" rx="5" fill="#fff" class="panel"/>
+    <text class="head" x="1490" y="686">DC script + libraries</text>
+    <text class="item" x="1490" y="722">Child designs (.ddc)</text>
+    <rect x="1678" y="646" width="284" height="100" rx="5" fill="#ffd7cb" class="panel"/>
+    <text class="head" x="1820" y="686">SCVerify verdict</text>
+    <text class="item" x="1820" y="722">Cell + SRAM models</text>
+    <rect x="2008" y="646" width="284" height="100" rx="5" fill="#fff" class="panel"/>
+    <text class="head" x="2150" y="686">Power script</text>
+    <text class="item" x="2150" y="722">Cell + SRAM libraries</text>
+  </g>
+  <g id="test-data">
+    <path d="M170 746V766Q170 779 157 779H31Q16 779 16 794V856Q16 871 31 871H49M16 812H49" stroke="black" stroke-width="2" fill="none"/>
+    <path class="test" d="M246 812H1787Q1800 812 1800 799V751"/>
+    <path class="test" d="M480 812V751"/>
+    <path class="test" d="M1140 812V751"/>
+    <circle cx="480" cy="812" r="5.5" fill="black"/>
+    <circle cx="1140" cy="812" r="5.5" fill="black"/>
+    <path class="test" d="M246 871H1167Q1180 871 1180 858V824 C1194 820 1194 804 1180 800V751"/>
+    <path class="test" d="M520 871V824 C534 820 534 804 520 800V751"/>
+    <circle cx="520" cy="871" r="5.5" fill="black"/>
+    <text x="147" y="819" class="code" style="font-weight:700">samples.csv</text>
+    <text x="147" y="878" class="code" style="font-weight:700">goldens.csv</text>
+  </g>
+  <g id="key">
+    <path d="M1425 872H1485" class="input opt"/>
+    <text x="1504" y="880" class="item left">Optional input</text>
+    <circle cx="1730" cy="872" r="10" class="panel" fill="#ffb7a4"/>
+    <text x="1753" y="880" class="item left">Verification</text>
+    <rect x="1957" y="862" width="22" height="20" class="panel" fill="#dce9ba"/>
+    <text x="1992" y="880" class="item left">Package metrics</text>
+  </g>
+</svg>
+

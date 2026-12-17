@@ -18,7 +18,7 @@ Each run writes a log under `build/runs/`. The final summary reports a success c
 
 Each run also writes a record, `build/runs/run_<timestamp>.json`, next to its log. Scripts and AI agents can read the run results from this JSON file, so they do not have to parse the log text. The record holds the command, the start and end times, and `ok`. For each kernel and step, it gives the number of designs that passed, failed, or were reused from an earlier run. For each failed design, it gives the step, the tool exit code, and the tool log path. The exit code and log path are `null` when the step failed without a tool error, for example after a Python exception. In that case, read the run log.
 
-This example record is from a run where one design failed in the `hls` step, which also runs the RTL simulation:
+In this example, one design failed in the `hls` step. RTL simulation runs in a separate step.
 
 ```json
 {
@@ -53,11 +53,7 @@ tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --from gls --to pwr
 
 `--to` includes the named stage. `--from` starts at the named stage and requires its earlier build files. `--only` selects one stage. Without these options, `frm` and `to` in `config.yaml` set the stage range.
 
-![ASIC and FPGA stages and their tool groups](figures/run-stages.svg)
-
-*Later stages use results from earlier stages. FPGA synthesis runs within Siemens Catapult.*
-
-The stages are `gen → cpp → hls → rtl → syn → gls → pwr`:
+The full ASIC flow runs these stages in order.
 
 | Stage | Purpose | Current tool integration |
 |---|---|---|

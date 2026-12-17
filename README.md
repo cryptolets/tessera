@@ -6,6 +6,8 @@ Tessera combines a hierarchical library of arithmetic kernels, hardware optimiza
 
 A **sweep** lists the design choices to explore: algorithms, operand widths, clock periods, and throughput targets. Tessera derives the child designs that each parent needs and reuses matching RTL components across parents. It generates RTL, verifies designs with test samples, and runs logic synthesis and power analysis through the selected stages. The resulting area, timing, and power metrics let you compare implementations without rewriting the arithmetic for each design. New kernels can extend the same flow to hardware domains beyond cryptography.
 
+[![Tessera design flow from a kernel and sweep through RTL verification, FPGA or ASIC synthesis, and ASIC power analysis](docs/figures/design_flow.svg)](docs/architecture.md#building-each-design)
+
 ## Install
 
 ### Prerequisites
