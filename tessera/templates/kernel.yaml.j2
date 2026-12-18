@@ -4,8 +4,17 @@ design_key: [bitwidth, tech_type, period, ii]
 # Of those, the ones that decide what this computes, so only designs that
 # could replace one another are compared
 kernel_key: [bitwidth]
+{% if rtl %}
+
+rtl_org: rtl/{{ kernel }}.v
+# rtl_latency: 2  # uncomment if a parent blackboxes this kernel
+{% endif %}
 
 # Kernel specific Catapult state scripts
 states:
   compile: |
+{% if rtl %}
+    set_ii
+{% else %}
     # TODO: Add Kernel specific state directives
+{% endif %}

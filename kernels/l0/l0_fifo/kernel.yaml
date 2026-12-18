@@ -1,0 +1,20 @@
+# The parameters that change the hardware, which name a design's build directory
+design_key: [depth, bitwidth, tech_type, period, io_delay, ii]
+
+# Of those, the ones that decide what this computes, so only designs that
+# could replace one another are compared
+kernel_key: [depth, bitwidth]
+
+# The storage. A push and a pop in one call never use the same address, so
+# Catapult may put the read before the write.
+memories:
+  mem:
+    words: depth
+    bits: bitwidth
+    impl: rf2p
+    ignore_precedences: [rw]
+
+# Kernel specific Catapult state scripts
+states:
+  compile: |
+    directive set -PIPELINE_INIT_INTERVAL $ii

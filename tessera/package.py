@@ -6,16 +6,16 @@ An archive holds the design's package (manifest, RTL, SDC and, after DC, the
 netlist) and its design.yaml. The kernel's C++ stays in kernels/.
 """
 import logging
-import shutil
 import tarfile
 import tempfile
 from pathlib import Path
 
 import yaml
 
-from tessera.const import DONE_DIR
+from tessera.const import BUILD_DIR
 from tessera.models.design import Design
 from tessera.models.kernel import Kernel
+from tessera.status import STATUS_FILE, read_status, write_status
 
 ARCHIVE_SUFFIX = ".tar.gz"
 
@@ -27,11 +27,8 @@ def archive_name(kernel_name, design_hash):
 def pack(kernel_name, design_hash, out_dir=".", rtl_only=False):
     "Write the archive of a built design, and return its path"
     build_dir = Kernel(kernel_name).build_dir / design_hash
-    manifest_path = build_dir / "package" / "manifest.yaml"
-    if not manifest_path.exists():
-        raise Exception(f"{build_dir} has no package: build it at least --to rtl first")
-
-    if yaml.safe_load(manifest_path.read_text()).get("met_all") is not True:
+    manifest = checked_manifest(build_dir)
+    if manifest.get("met_all") is not True:
         logging.warning(f"{build_dir.name} has no DC sign-off (met_all is not true)")
 
     root = f"{kernel_name}-{design_hash}"
@@ -42,7 +39,28 @@ def pack(kernel_name, design_hash, out_dir=".", rtl_only=False):
         # The netlist is only needed to reuse the DC result, so it can stay out
         exclude = (lambda info: None if "/package/syn" in info.name else info) if rtl_only else None
         tar.add(build_dir / "package", arcname=f"{root}/package", filter=exclude)
+        tar.add(build_dir / STATUS_FILE, arcname=f"{root}/{STATUS_FILE}")
     return out
+
+
+def checked_manifest(build_dir, archive=None):
+    "Check the simulation record and the RTL before sharing a package."
+    where = archive or build_dir
+    status = read_status(build_dir)
+    failed = [stage for stage, passed in status.items() if passed is False]
+    if failed or status.get("rtl") is not True:
+        why = f"failed {', '.join(failed)}" if failed else "has no RTL simulation pass"
+        raise Exception(f"{where} {why}. Rebuild with tessera run --to rtl and pack it again")
+
+    package = build_dir / "package"
+    path = package / "manifest.yaml"
+    if not path.is_file():
+        raise Exception(f"{where} has no package manifest")
+    manifest = yaml.safe_load(path.read_text())
+    rtl = manifest.get("rtl")
+    if not rtl or Path(rtl).name != rtl or not (package / rtl).is_file():
+        raise Exception(f"{where} has no packaged RTL")
+    return manifest
 
 
 def _safe_members(tar):
@@ -60,7 +78,9 @@ def _safe_members(tar):
 
 def unpack(archive):
     "Install an archive as a finished build, and return its build folder"
-    with tempfile.TemporaryDirectory() as tmp:
+    # Staged beside the builds, so the install is one rename and never partial
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BUILD_DIR, prefix=".unpack-") as tmp:
         with tarfile.open(archive, "r:gz") as tar:
             members, root = _safe_members(tar)
             tar.extractall(tmp, members=members)
@@ -73,6 +93,7 @@ def unpack(archive):
         design_hash = Design(meta["params"]).get_hash(kernel.config.design_key)
         if design_hash != meta["hash"]:
             raise Exception(f"{archive}: its settings hash to {design_hash}, not {meta['hash']}")
+        checked_manifest(src, archive)
 
         dest = kernel.build_dir / design_hash
         manifest = src / "package" / "manifest.yaml"
@@ -83,16 +104,11 @@ def unpack(archive):
                 return dest
             raise Exception(f"{dest} already holds a different build")
 
-        dest.mkdir(parents=True)
-        shutil.copy2(src / "design.yaml", dest / "design.yaml")
-        shutil.copytree(src / "package", dest / "package")
-
-    # Done markers, so every step treats it as built and a parent reuses it
-    done = dest / DONE_DIR
-    done.mkdir()
-    steps = ["gen", "hls"] + (["syn"] if (dest / "package" / "syn").exists() else [])
-    for step in steps:
-        (done / f"{step}.done").touch()
+        # Every step it holds the output of counts as passed, so a parent reuses it
+        netlist = (src / "package" / "syn").exists()
+        write_status(src, gen=True, hls=True, syn=True if netlist else None)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dest)
     return dest
 
 
@@ -104,8 +120,7 @@ def load_built(kernel, design_hash):
     if "/" in design_hash or design_hash.endswith(ARCHIVE_SUFFIX):
         raise Exception(f"use takes a hash: run tessera unpack {design_hash} first")
     build_dir = kernel.build_dir / design_hash
-    if not (build_dir / "package" / "manifest.yaml").exists():
-        raise Exception(f"{build_dir} is not a packaged build of {kernel.name}")
+    checked_manifest(build_dir)
 
     meta = yaml.safe_load((build_dir / "design.yaml").read_text())
     design = Design(meta["params"])

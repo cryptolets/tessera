@@ -4,6 +4,8 @@ import signal
 import logging
 from pathlib import Path
 
+from tessera.helpers.proc import kill_all
+
 
 def free_gb():
     "Memory the machine can still hand out, cache it would reclaim included"
@@ -19,5 +21,7 @@ def watch_memory(stop, min_free_gb):
         if free_gb() < min_free_gb:
             logging.error(f"Less than {min_free_gb}G of memory left, "
                           f"stopping every tool")
+            # Each tool runs in its own process group, so it is not in ours
+            kill_all()
             os.killpg(os.getpgid(0), signal.SIGTERM)
             return

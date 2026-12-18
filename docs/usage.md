@@ -16,6 +16,25 @@ tessera analyze l1_mod_add
 
 Each run writes a log under `build/runs/`. The final summary reports a success count for each execution step. Individual tool logs are under `build/<kernel>/<hash>/logs/`.
 
+If a step fails or cannot start because a prerequisite did not pass, Tessera exits with a nonzero code. See `build/runs/run_<timestamp>.json` for the affected designs.
+
+```json
+{
+  "command": ["tessera", "run", "l1_mod_add", "-s", "sweeps/quick_start_l1_mod_add.yaml", "--to", "hls"],
+  "start": "2026-12-12T09:30:00",
+  "end": "2026-12-12T09:41:12",
+  "ok": false,
+  "steps": [
+    {"kernel": "l1_mod_add", "step": "gen", "passed": 3, "failed": 0, "blocked": 0, "reused": 0},
+    {"kernel": "l1_mod_add", "step": "hls", "passed": 2, "failed": 1, "blocked": 0, "reused": 0}
+  ],
+  "failed": [
+    {"kernel": "l1_mod_add", "design": "a5f2908658c5ca2d", "step": "hls",
+     "exit_code": 1, "log": "build/l1_mod_add/a5f2908658c5ca2d/logs/catapult.tessera.log"}
+  ]
+}
+```
+
 ## Select stages
 
 After the RTL build, run logic synthesis to map the design to your ASIC cell library:
@@ -32,23 +51,19 @@ tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --from gls --to pwr
 
 `--to` includes the named stage. `--from` starts at the named stage and requires its earlier build files. `--only` selects one stage. Without these options, `frm` and `to` in `config.yaml` set the stage range.
 
-![ASIC and FPGA stages and their tool groups](figures/run-stages.svg)
-
-*Later stages use results from earlier stages. FPGA synthesis runs within Siemens Catapult.*
-
-The stages are `gen → cpp → hls → rtl → syn → gls → pwr`:
+The full ASIC flow runs these stages in order.
 
 | Stage | Purpose | Current tool integration |
 |---|---|---|
 | `gen` | Generate source wrappers, samples, and tool scripts. | Tessera |
 | `cpp` | Compare C++ outputs with reference outputs. | Siemens Catapult |
 | `hls` | Convert C++ to RTL through high-level synthesis. | Siemens Catapult |
-| `rtl` | Verify the generated RTL with the testbench. | Siemens QuestaSim through Siemens Catapult |
+| `rtl` | Verify the generated RTL with the testbench. | Siemens QuestaSim |
 | `syn` | Map ASIC RTL to a cell library. | Synopsys DC |
 | `gls` | Verify the synthesized circuit. | Siemens QuestaSim |
 | `pwr` | Estimate power from simulation activity. | Synopsys PrimePower |
 
-Siemens Catapult groups `cpp`, `hls`, and `rtl` into one execution step. Use `--to cpp` for the C++ check alone. Use `--to rtl` for HLS with RTL verification. Packaged children also need the DesignWare simulation models from a Synopsys DC installation.
+Siemens Catapult groups `cpp` and `hls` into one execution step. Use `--to cpp` for the C++ check alone. The `rtl` step runs the testbench makefile from `hls` in Siemens QuestaSim, without a Siemens Catapult license. To verify the RTL of an existing build again, use `--only rtl`. A parent with packaged children also needs the DesignWare simulation models from a Synopsys DC installation.
 
 For FPGA sweeps, use `--to syn` from `gen`, `cpp`, or `hls`. AMD Vivado runs inside Siemens Catapult. The FPGA flow rejects standalone `--only syn`, `gls`, `pwr`, and `bb_syn_metrics: true`.
 
@@ -62,9 +77,21 @@ An interrupted run can leave some designs unfinished. To retry only the unfinish
 tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --to rtl --resume
 ```
 
-Tessera records a completion marker after each successful execution step. With `--resume`, it skips those completed steps for both the requested kernel and its children.
+Tessera records the result of each stage in `build/<kernel>/<hash>/status.yaml`. A stage is `true` (passed), `false` (failed), or absent (did not run):
 
-The Siemens Catapult stages share one execution step. A successful `--to hls` run can leave `hls.done` without RTL verification. To add that verification, repeat `--to rtl` without `--resume`.
+| Stage | `true` when |
+|---|---|
+| `gen` | The design is fully generated. |
+| `cpp` | The C++ simulation output is equal to the goldens. |
+| `hls` | Siemens Catapult finished and wrote the package. |
+| `rtl` | Siemens QuestaSim reports `Simulation PASSED`, and the RTL simulation output is equal to the goldens. |
+| `syn` | Synopsys DC finished. |
+| `gls` | The gate-level simulation passed. |
+| `pwr` | Synopsys PrimePower finished. |
+
+`--resume` reuses completed steps for the kernel and its children. Rerunning a step clears its results and all later results. For example, rerunning `syn` keeps `rtl` but clears `gls` and `pwr`.
+
+A build from before `status.yaml` has no recorded results. Thus `--resume` builds it again.
 
 ## Rebuild after changes
 
@@ -84,4 +111,4 @@ tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --to rtl -t 8 -p 2
 
 `-t` sets the total thread budget. `-p` sets threads per process for tools that support them. Here, those tools get at most four concurrent jobs. Siemens Catapult uses one thread per job, so it can run up to eight jobs. Available tool licenses can reduce these counts.
 
-The thread defaults and memory threshold are in [config.yaml.tmpl](../config.yaml.tmpl).
+See [config.yaml.tmpl](../config.yaml.tmpl) for thread defaults, the memory threshold and optional tool timeouts. Set `timeouts_min` in `config.yaml` to limit each tool in minutes.

@@ -16,5 +16,5 @@ states:
   # simple_one_adder keeps the constant multiply as one multiply, which DC
   # maps to DesignWare. The default adder cluster takes DC hours at 381 bits.
   compile: |
-    directive set -PIPELINE_INIT_INTERVAL $ii
+    set_ii
     directive set -OPT_CONST_MULTS simple_one_adder

@@ -1,6 +1,5 @@
 set root_dir {{ root_dir }}
 set kernel_name {{ kernel_name }}
-set dware_dir {{ dware_dir }}
 {% for name, path in tools.items() -%}
 set tool_{{ name }} {{ path | tcl }}
 {% endfor %}
@@ -14,7 +13,13 @@ source design.tcl
 {% for flag, value in flags.items() -%}
 set {{ flag }} {{ value | tcl }}
 {% endfor %}
-init_options $tool_questa $tool_dc $tool_vivado {{ threads_per_process }} {{ vcd_size_limit }}
+
+# A later HLS run can use different settings with the same generated design.
+set test_cpp $::env(TESSERA_TEST_CPP)
+set test_cpp_only $::env(TESSERA_TEST_CPP_ONLY)
+set run_vivado $::env(TESSERA_RUN_VIVADO)
+set threads_per_process $::env(TESSERA_THREADS_PER_PROCESS)
+init_options $tool_questa $tool_dc $tool_vivado $threads_per_process {{ vcd_size_limit }}
 file mkdir [file join $design_build_dir reports]
 
 # Cache per design. The shared cache keys a CCORE on its C++ alone, so two
@@ -34,20 +39,19 @@ if {[info exists catapult_directives({{ state.name }})]} {
 go {{ state.name }}
 {% if state.save_table %}save_table [file join $design_build_dir reports metrics.csv]
 {% endif %}
-{% if state.name == "schedule" %}# A kernel that schedules in one cycle holds no state, so it is worth
-# rebuilding as a combinational CCORE. Anything else continues as it is.
-if {$comb_chk && [latency_is_one $design_build_dir]} { exit 2 }
+{% if state.name == "schedule" %}# A kernel that schedules in one cycle is worth rebuilding as a combinational
+# CCORE. Gen turns this off for channel kernels and force_sequential ones.
+if {$comb_chk && [latency_is_one $design_build_dir]} { exit {{ comb_chk_exit }} }
 {% endif %}
 project save
 {% endfor %}
 # The BOM carries the CCORE's own area and delay. The metrics table reports
 # the wrapper's totals instead.
 solution report -filename [file join $design_build_dir reports ccore.rpt] -window false -bom true -timing true
-run_verify_rtl $verify_rtl $design_build_dir
 
 # An FPGA design is synthesized here rather than in a phase of its own. The
 # table is written again, since Vivado's numbers only exist once it has run.
 if {[is_fpga $tech_type] && $run_vivado} {
-    run_fpga_syn $tech_type {{ threads_per_process }}
+    run_fpga_syn $tech_type $threads_per_process
     save_table [file join $design_build_dir reports metrics.csv]
 }

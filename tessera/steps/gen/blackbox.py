@@ -7,6 +7,7 @@ import yaml
 
 from tessera.models.ports import is_fixed
 from tessera.parser.common import norm_to_cpp_conv
+from tessera.status import read_status
 from tessera.templating import env, render
 
 
@@ -49,6 +50,10 @@ def blackbox_metrics(manifest, syn_metrics, child_design):
 def gen_blackbox_headers(design, run_inst):
     gen_only = run_inst.to == "gen"
     syn_metrics = run_inst.sweep_flags["bb_syn_metrics"]
+    # hls packages a child before rtl checks it, so a run through rtl links
+    # only children that passed it. A pinned child is a finished build.
+    from tessera.steps import has_stage
+    needs_rtl = has_stage("rtl", run_inst.frm, run_inst.to)
     blackbox_dir = design.build_dir / "blackbox"
     impl_dir = blackbox_dir / "impl"
     rtl_dir = blackbox_dir / "rtl"
@@ -63,8 +68,16 @@ def gen_blackbox_headers(design, run_inst):
         child_kernel = None
         
         for child_design in child_designs.values():
+            # Catapult rejects ac_channel ports on an ac_blackbox with an unclear CIN-281 error
+            if child_design.kernel.streams:
+                raise ValueError(
+                    f"cannot blackbox '{child_name}': ac_channel ports are not supported by ac_blackbox"
+                )
             package_dir = child_design.build_dir / "package"
             if not (package_dir / "manifest.yaml").exists():
+                continue
+            if needs_rtl and not child_design.pinned and \
+                    read_status(child_design.build_dir).get("rtl") is not True:
                 continue
             manifest = yaml.safe_load((package_dir / "manifest.yaml").read_text())
             child_kernel = child_design.kernel
@@ -76,8 +89,10 @@ def gen_blackbox_headers(design, run_inst):
                 wrapper = wrap_sequential(child_design.blackbox_module, manifest["ports"])
                 (wrapper_dir / f"{child_design.blackbox_module}_wrapper.v").write_text(wrapper)
 
+            # A full-width design leaves out word_width, which C++ spells 0
+            params = {"word_width": 0, **child_design.design}
             tmpl_params = [{"name": f"_{p['name'].upper()}", "type": p["type"],
-                            "value": norm_to_cpp_conv(child_design.design[p["name"]])}
+                            "value": norm_to_cpp_conv(params[p["name"]])}
                            for p in child_kernel.impl_spec["tmpl_params"]]
                            
             run_param_names = {p["name"] for p in child_kernel.impl_spec["run_params"]}

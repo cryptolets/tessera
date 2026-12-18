@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -40,24 +41,41 @@ def app():
               help='Run one stage alone, reusing what an earlier run built.')
 @click.option('--resume', is_flag=True,
               help='Redo only the designs a step did not finish, the target kernel included.')
+@click.option('--designs', default=None, metavar='HASH,...',
+              help='Build only these designs of the kernel (a unique hash prefix is enough), '
+                   'and the children they need.')
 @click.option('--verbose', '-v', is_flag=True, help='Show debug logging.')
-def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, verbose):
+def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, designs, verbose):
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    log_file = logging.FileHandler(RUNS_DIR / f"run_{datetime.now():%Y%m%d_%H%M%S}.log")
+    start = datetime.now()
+    run_path = RUNS_DIR / f"run_{start:%Y%m%d_%H%M%S}"
+    log_file = logging.FileHandler(run_path.with_suffix(".log"))
     log_file.setFormatter(LOG_FORMAT)
     logging.getLogger().addHandler(log_file)
-    ok = core.run(
-        kernel=kernel,
-        threads=threads,
-        threads_per_process=threads_per_process,
-        sweep=sweep,
-        frm=frm,
-        to=to,
-        only=only,
-        resume=resume,
-    )
+
+    # Written even when the run stops early, so results never need the log scraped;
+    # ok stays false when the run raised before it finished
+    record = {"command": ["tessera", *sys.argv[1:]], "start": start.isoformat(timespec="seconds"),
+              "end": None, "ok": False}
+    ok = False
+    try:
+        ok = core.run(
+            kernel=kernel,
+            threads=threads,
+            threads_per_process=threads_per_process,
+            sweep=sweep,
+            frm=frm,
+            to=to,
+            only=only,
+            resume=resume,
+            designs=[h.strip() for h in designs.split(",") if h.strip()] if designs else None,
+            record=record,
+        )
+    finally:
+        record.update(end=datetime.now().isoformat(timespec="seconds"), ok=ok)
+        run_path.with_suffix(".json").write_text(json.dumps(record, indent=2) + "\n")
     # A failed design shows in the exit code, not only in the log
     if not ok:
         sys.exit(1)
@@ -70,23 +88,61 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume, verb
 @click.option('--all-columns', is_flag=True, help='Show columns that hold nothing.')
 @click.option('--build', default=str(BUILD_DIR), type=click.Path(),
               help='Build directory to read, for keeping older runs aside.')
-def analyze_cmd(kernel, where, csv, all_columns, build):
+@click.option('--pareto', is_flag=True,
+              help='Only show designs no other design of their kernel_key beats on area and latency.')
+@click.option('--pareto-by', metavar='AXES',
+              help=f'Comma separated axes for --pareto, from {",".join(analyze.PARETO_AXES)}. Implies --pareto.')
+@click.option('--json', 'as_json', is_flag=True,
+              help="Print the rows as JSON, with each design's hash and finished steps.")
+@click.option('--passed', metavar='STAGES',
+              help=f'Comma separated stages a design must have passed, from {",".join(STAGES)}.')
+@click.option('--best', metavar='METRIC',
+              help='Only show the best correct design of each kernel_key, by the smallest METRIC.')
+@click.option('--tie', metavar='PERCENT',
+              help='With --best, count designs within PERCENT of the best as equal, e.g. 3%.')
+@click.option('--then', metavar='METRIC', help='With --best, pick among equal designs by the smallest METRIC.')
+def analyze_cmd(kernel, where, csv, all_columns, build, pareto, pareto_by, as_json, passed, best, tie, then):
     "Show what a sweep measured, one row per design"
-    rows = analyze.run(kernel, where, csv, all_columns, build)
+    axes = pareto_by.split(",") if pareto_by else ("area", "latency") if pareto else None
+    unknown = set(axes or ()) - set(analyze.PARETO_AXES)
+    if unknown:
+        raise click.BadParameter(f"unknown axes {sorted(unknown)}", param_hint="--pareto-by")
+    stages = passed.split(",") if passed else ()
+    unknown = set(stages) - set(STAGES)
+    if unknown:
+        raise click.BadParameter(f"unknown stages {sorted(unknown)}, valid: {','.join(STAGES)}",
+                                 param_hint="--passed")
+    if not best and (tie or then):
+        raise click.UsageError(f"{'--tie' if tie else '--then'} needs --best")
+    for hint, metric in (("--best", best), ("--then", then)):
+        if metric and metric not in analyze.RANK_METRICS:
+            raise click.BadParameter(f"unknown metric {metric!r}, valid: {', '.join(analyze.RANK_METRICS)}",
+                                     param_hint=hint)
+    try:
+        tie = float(tie.rstrip("%")) if tie else 0
+    except ValueError:
+        raise click.BadParameter(f"{tie!r} is not a percent", param_hint="--tie")
+    rows = analyze.run(kernel, where, csv, all_columns, build, axes, details=as_json,
+                       passed=stages, best=best, tie=tie, then=then)
 
-    click.echo(analyze.table(rows))
-    if rows:
-        click.echo(f"\n{len(rows)} design{'s' if len(rows) > 1 else ''}")
+    # Only the JSON goes to stdout, so it parses as it is
+    if as_json:
+        click.echo(json.dumps(rows, indent=2))
+    else:
+        click.echo(analyze.table(rows))
+        if rows:
+            click.echo(f"\n{len(rows)} design{'s' if len(rows) > 1 else ''}")
     if csv:
-        click.echo(f"CSV written to {csv}")
+        click.echo(f"CSV written to {csv}", err=as_json)
 
 
 @app.command()
 @click.argument('kernel')
 @click.argument('level')
+@click.option('--rtl', is_flag=True, help='Scaffold a pure-RTL kernel with rtl_org.')
 @click.option('--force', '-f', is_flag=True, help='Overwrite existing kernel.')
-def new(kernel, level, force):
-    scaffold.new(kernel, level, force)
+def new(kernel, level, rtl, force):
+    scaffold.new(kernel, level, force=force, rtl=rtl)
 
 @app.command("pack")
 @click.argument('kernel')

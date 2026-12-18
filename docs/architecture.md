@@ -30,7 +30,7 @@ Once Tessera selects a design and resolves its children, the build turns that co
 
 The diagram follows this progression. Each step supplies files and results that the next step needs. [Using Tessera](usage.md) explains how to stop at an intermediate stage or continue an existing build.
 
-![Design flow from kernel sources and child packages through verification, synthesis, and power analysis](figures/design_flow.png)
+[![How Tessera uses child packages and test samples to build and check each design, then records its hardware metrics](figures/design_flow_detailed.svg)](figures/design_flow_detailed.svg)
 
 ### Prepare the implementation and test inputs
 
@@ -44,9 +44,9 @@ The Siemens Catapult step begins with C++ verification. It runs the kernel's tes
 
 Siemens Catapult then performs high-level synthesis (HLS). It converts the C++ operations into hardware using the requested clock period and throughput target. The result includes RTL and initial area, latency, and delay estimates.
 
-Siemens QuestaSim simulates the generated RTL through the Siemens Catapult verification flow. Tessera compares its outputs with the expected results for the same samples. This checks that the generated hardware reproduces the expected behavior. [Verification](verification.md) describes the checks and sample coverage.
+Siemens QuestaSim then simulates the generated RTL in its own step. It uses the testbench makefile that Siemens Catapult wrote. Tessera compares the outputs with the expected results for the same samples. This checks that the generated hardware reproduces the expected behavior. [Verification](verification.md) describes the checks and sample coverage.
 
-Tessera collects the RTL, interface, timing constraints, and HLS metrics into a package. At this point, another parent design can reuse the hardware, or the build can continue to logic synthesis.
+At the end of HLS, Tessera collects the RTL, interface, timing constraints, and HLS metrics into a package. Another parent design can then reuse the hardware, or the build can continue to logic synthesis.
 
 ### Map the RTL to the target hardware
 

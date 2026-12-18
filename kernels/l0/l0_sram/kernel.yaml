@@ -1,0 +1,20 @@
+# The parameters that change the hardware, which name a design's build directory
+design_key: [words, bitwidth, tech_type, period, io_delay, ii]
+
+# Of those, the ones that decide what this computes, so only designs that
+# could replace one another are compared
+kernel_key: [words, bitwidth]
+
+# The storage, by its member name in l0_sram_impl. A read and a write of
+# one address in one run call give the new data through the bypass, so
+# Catapult may put the read before the write.
+memories:
+  mem:
+    words: words
+    bits: bitwidth
+    ignore_precedences: [rw]
+
+# Kernel specific Catapult state scripts
+states:
+  compile: |
+    directive set -PIPELINE_INIT_INTERVAL $ii

@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1800" height="440" viewBox="-20 -8 1800 440" role="img" aria-labelledby="title description">
+  <title id="title">Tessera design flow</title>
+  <desc id="description">Tessera generates code for each design in a sweep. A parent kernel can reuse child RTL packages. Catapult checks the C++ model and synthesizes RTL. Tessera can substitute custom RTL before it creates the package. FPGA synthesis uses Vivado inside Catapult. QuestaSim checks RTL in a separate step. For ASICs, Design Compiler maps RTL to gates. QuestaSim checks the netlist and records activity for PrimePower. All three checks share test samples. Tessera compares C++ and RTL outputs with Python goldens. SCVerify checks the gate netlist.</desc>
+  <metadata>Tessera dev/v2, aba009e. Sources: tessera/core.py, tessera/steps/__init__.py, tessera/steps/catapult, tessera/steps/questa, tessera/steps/dc, tessera/steps/primepower.</metadata>
+  <defs>
+    <style>
+      text { font-family: "Liberation Sans", Arial, sans-serif; text-anchor: middle; fill: #10100e; }
+      .stage, .label { font-family: "Liberation Serif", "Times New Roman", serif; font-weight: 700; font-size: 30px; }
+      .tool { font-size: 23px; fill:#3c3932; }
+      .item, .datum { font-size: 21px; fill:#2b2823; }
+      .head, .source { font-size: 24px; font-weight: 700; }
+      .data { font-size:23px; font-weight:700; }
+      .code, .tag { font-family:"Liberation Mono", monospace; font-size:22px; }
+      .tag { font-weight:700; letter-spacing:2px; }
+      .left { text-anchor:start; }
+      .line { fill:none; stroke:#000; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+      .arrow, .flow, .result, .fpga, .input, .test { stroke:#000; fill:none; stroke-width:1.9; marker-end:url(#tip); }
+      .arrow, .flow { stroke-width:2.35; marker-end:url(#mainTip); }
+      .opt { stroke-dasharray:8 7; }
+      .panel { stroke:#000; stroke-width:1.65; }
+      .icon { stroke:#000; stroke-width:2; stroke-linejoin:round; }
+    </style>
+
+    <marker id="tip" markerWidth="14" markerHeight="12" refX="13" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L14 6 0 12 3 6Z"/>
+    </marker>
+    <marker id="mainTip" markerWidth="17" markerHeight="14" refX="16" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L17 7 0 14 4 7Z"/>
+    </marker>
+    <rect id="tile" x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#ffda82"/>
+    <g id="check">
+      <circle r="56" class="icon" fill="#ffb7a4"/>
+      <circle cx="37" cy="37" r="17.5" class="icon" fill="#fffef9"/>
+      <path d="M29 37l5 5 10-11" fill="none" stroke="black" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+  </defs>
+
+  <rect x="-20" y="-8" width="1800" height="440" fill="#ffffff"/>
+  <g id="asic">
+    <rect x="990" y="16" width="754" height="330" rx="5" fill="#f5f2e9"/>
+    <path d="M990 175V21Q990 16 995 16H1739Q1744 16 1744 21V341Q1744 346 1739 346H1382M1350 346H995Q990 346 990 341V210" fill="none" stroke="black" stroke-width="1.4"/>
+    <path d="M1030 66H1298M1436 66H1704" stroke="black" stroke-width="1.4"/>
+    <text x="1367" y="75" class="tag" style="font-size:26px" letter-spacing="3">ASIC</text>
+  </g>
+
+  <g id="inputs">
+    <text x="126" y="52" class="source">Kernel + sweep</text>
+    <text x="374" y="52" class="source">Child packages</text>
+    <path class="arrow" d="M126 70V126"/>
+    <path class="line" style="stroke-width:1.9" d="M374 70V80Q374 94 360 94H126" stroke="black" stroke-dasharray="6 8"/>
+    <circle cx="126" cy="94" r="5.5" fill="black"/>
+  </g>
+  <g id="fpga">
+    <path d="M606 136V81Q606 66 621 66H666" class="arrow"/>
+    <rect x="675" y="20" width="289" height="92" rx="5" fill="#d7c6f5" class="panel"/>
+    <g class="line" stroke="black" stroke-width="2" transform="translate(717 66)">
+      <path d="M-12 0H10M0-12V11"/>
+      <path d="M-16-16H-3V-3H-16ZM3-16H16V-3H3ZM-16 3H-3V16H-16ZM3 3H16V16H3Z" fill="#ffb7a4" stroke-width="2"/>
+    </g>
+    <text x="847" y="59" class="source">FPGA synthesis</text>
+    <text x="847" y="88" class="datum">Vivado in Catapult</text>
+  </g>
+
+  <g id="flow">
+    <path class="arrow" d="M192 192H307"/>
+    <path class="arrow" d="M440 192H539"/>
+    <path class="arrow" d="M672 192H803"/>
+    <path class="arrow" d="M936 192H1051"/>
+    <path class="arrow" d="M1184 192H1299"/>
+    <path class="arrow" d="M1432 192H1547"/>
+    <text x="738" y="165" class="datum">RTL package</text>
+    <text x="1242" y="165" class="datum">Netlist</text>
+    <text x="1490" y="165" class="datum">Activity</text>
+  </g>
+
+  <g id="gen" transform="translate(126 192)">
+    <use xlink:href="#tile"/>
+    <g class="line">
+      <path d="M-13-30H13L27-16V18H-13Z" fill="#ffb7a4"/>
+      <path d="M-26-18H1L15-4V30H-26Z" fill="white"/>
+      <path d="M1-18V-4H15M-13 2L-19 9 -13 16M1 2L7 9 1 16M-4 1L-8 17" stroke-width="2"/>
+    </g>
+    <text y="97" class="label">Code generation</text>
+    <text y="128" class="tool">Tessera</text>
+  </g>
+
+  <g id="cpp" transform="translate(374 192)">
+    <use xlink:href="#check"/>
+    <g class="line">
+      <rect x="-33" y="-26" width="62" height="46" rx="5" fill="white"/>
+      <path d="M-33-13H29M-25-19.5H-24M-17-19.5H-16M-9-19.5H-8" stroke-width="2"/>
+      <path d="M-20-3L-12 4 -20 11M-5 11H10"/>
+    </g>
+    <text y="97" class="label">C++ check</text>
+    <text y="128" class="tool">Catapult</text>
+  </g>
+
+  <g id="hls" transform="translate(606 192)">
+    <use xlink:href="#tile"/>
+    <g class="line">
+      <path d="M-16-32V32M0-32V32M16-32V32M-32-16H32M-32 0H32M-32 16H32"/>
+      <rect x="-24" y="-24" width="48" height="48" rx="5" fill="white"/>
+      <path d="M-13-13H1V13H-13ZM7-13H14V-2H7ZM7 4H14V13H7Z" fill="#ffb7a4" stroke-width="2"/>
+    </g>
+    <text y="97" class="label">HLS</text>
+    <text y="128" class="tool">Catapult</text>
+  </g>
+
+  <g id="rtl" transform="translate(870 192)">
+    <use xlink:href="#check"/>
+    <g class="line">
+      <path d="M-34-6H-22V-23H2V-6H15V-23H29" stroke-width="3"/>
+      <path d="M-34 20H-11V4H11V20H29" stroke-width="3"/>
+    </g>
+    <text y="97" class="label">RTL simulation</text>
+    <text y="128" class="tool">QuestaSim</text>
+  </g>
+
+  <g id="syn" transform="translate(1118 192)">
+    <use xlink:href="#tile"/>
+    <g class="line">
+      <path d="M-33-24H-24M-33-13H-24M-33 11H-24M-33 22H-24M-3-18H3V-6H9M-3 17H3V6H9M30 0H35" stroke-width="2"/>
+      <path d="M-24-29H-13A10.5 10.5 0 0 1-13-8H-24ZM-24 6H-13A10.5 10.5 0 0 1-13 27H-24Z" fill="white"/>
+      <path d="M9-11H19A11 11 0 0 1 19 11H9Z" fill="#ffb7a4"/>
+    </g>
+    <text y="97" class="label">Logic synthesis</text>
+    <text y="128" class="tool">Design Compiler</text>
+  </g>
+
+  <g id="gls" transform="translate(1366 192)">
+    <use xlink:href="#check"/>
+    <g class="line">
+      <path d="M-33-18H-17M-33 3H-17M16-7H30V9"/>
+      <path d="M-17-26H-1A19 19 0 0 1-1 12H-17Z" fill="white"/>
+      <path d="M-32 27H-15V20H-3V27H9" stroke-width="2"/>
+    </g>
+    <text y="97" class="label">Gate simulation</text>
+    <text y="128" class="tool">QuestaSim</text>
+  </g>
+
+  <g id="pwr" transform="translate(1614 192)">
+    <rect x="-56" y="-56" width="112" height="112" rx="9" class="icon" fill="#ff905f"/>
+    <path d="M6-33L-23 5H-3L-8 33 24-7H4Z" fill="#fff7af" stroke="black" stroke-width="2" stroke-linejoin="round"/>
+    <text y="97" class="label">Power analysis</text>
+    <text y="128" class="tool">PrimePower</text>
+  </g>
+
+  <g id="verification">
+    <path d="M241 383H1354Q1366 383 1366 371V338" fill="none" stroke="black" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M374 383V338" fill="none" stroke="black" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M870 383V338" fill="none" stroke="black" stroke-width="2" marker-end="url(#tip)"/>
+    <circle cx="374" cy="383" r="5.5" fill="black"/>
+    <circle cx="870" cy="383" r="5.5" fill="black"/>
+    <text x="126" y="391" class="source">Python test data</text>
+  </g>
+</svg>
+

@@ -36,12 +36,21 @@ def func_name(func):
     return parse_text(func.child_by_field_name("declarator").child_by_field_name("declarator"))
 
 
+def _decl_name(node):
+    "The identifier under a declarator: ping in `ping[_N]`, x in `&x`, r in `(&r)[_N]`"
+    while node.type != "identifier":
+        # reference_declarator and parenthesized_declarator have no declarator field
+        node = node.child_by_field_name("declarator") or node.named_children[0]
+    return parse_text(node)
+
+
 def parse_run_params(func):
     params = func.child_by_field_name("declarator").child_by_field_name("parameters")
     return [{
-        "name": parse_text(node.child_by_field_name("declarator")).lstrip("&"),
+        "name": _decl_name(node.child_by_field_name("declarator")),
         "text": parse_text(node),
-    } for node in params.named_children]
+    } for node in params.named_children
+        if node.type in ("parameter_declaration", "optional_parameter_declaration")]
 
 
 def parse_tmpl_params(tmpl_decl):
@@ -120,6 +129,16 @@ def struct_ref(die):
     return "-".join(reversed(parts))
 
 
+def type_param(die, ref):
+    "A struct type argument as its ref, and a field_list<...> as the list of its fields"
+    if not die_name(die).startswith("field_list<"):
+        return struct_ref(die)
+    # gcc puts a variadic pack's arguments under one pack DIE
+    packs = [c for c in die.iter_children() if c.tag == "DW_TAG_GNU_template_parameter_pack"]
+    return [struct_ref(ref(c, "DW_AT_type")) for p in packs for c in p.iter_children()
+            if c.tag == "DW_TAG_template_type_param"]
+
+
 def template_params(children, ref):
     "The template arguments of a class, as design parameters"
     params = {}
@@ -132,7 +151,10 @@ def template_params(children, ref):
             enums = Sweep.enums().get(name)
             params[name] = enums[value] if enums else value
         elif die.tag == "DW_TAG_template_type_param":
-            params[name] = struct_ref(ref(die, "DW_AT_type"))
+            params[name] = type_param(ref(die, "DW_AT_type"), ref)
+    # C++ spells full width as word_width 0, which a design leaves out
+    if params.get("word_width") == 0:
+        del params["word_width"]
     return params
 
 

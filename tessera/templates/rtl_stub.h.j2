@@ -1,0 +1,43 @@
+#ifndef _{{ kernel | upper }}_IMPL_H_
+#define _{{ kernel | upper }}_IMPL_H_
+
+#include <ac_int.h>
+#include <ac_channel.h>
+#ifndef __SYNTHESIS__
+#include "tb_helper.h"
+#endif
+
+// Stands in for rtl_org, which replaces its RTL after hls. Catapult builds
+// only its ports. In simulation it replays goldens.csv, so the RTL
+// testbench compares rtl_org's outputs with the goldens.
+template<typename = void>
+class {{ kernel }}_impl {
+public:
+    void run(
+{% for p in params %}        {{ p.text }}{{ "," if not loop.last }}
+{% endfor %}    ) {
+{% set width = params | map(attribute="width") | max %}
+        // Every output bit reads input bits, so Catapult keeps each port
+        // bit, and a combinational CCORE, rather than folding constants
+        ac_int<{{ width }}, false> t = 0;
+{% for p in params if p.direction == "input" %}
+        {
+            const ac_int<{{ p.width }}, false> v = {{ p.name }}{{ ".read()" if p.channel }};
+            #pragma hls_unroll yes
+            for (int i = 0; i < {{ width }}; i++) t[i] = t[i] ^ v[i % {{ p.width }}];
+        }
+{% endfor %}
+#ifdef __SYNTHESIS__
+{% for p in params if p.direction == "output" %}
+        {{ p.name }}{{ ".write(t)" if p.channel else " = t" }};
+{% endfor %}
+#else
+        vector<string> golden = next_golden_row();
+{% for p in params if p.direction == "output" %}
+        {{ p.name }}{{ ".write(" if p.channel else " = " }}parse_ac_int<{{ p.width }}>(golden[{{ loop.index0 }}]){{ ")" if p.channel }};
+{% endfor %}
+#endif
+    }
+};
+
+#endif

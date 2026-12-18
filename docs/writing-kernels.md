@@ -37,10 +37,10 @@ design_key: [bitwidth, tech_type, period, io_delay, ii]
 kernel_key: [bitwidth]
 states:
   compile: |
-    directive set -PIPELINE_INIT_INTERVAL $ii
+    set_ii
 ```
 
-`design_key` names parameters that distinguish hardware builds. `kernel_key` names the arithmetic contract used to group comparable designs. Every `kernel_key` entry must also belong to `design_key`.
+`set_ii` applies the `ii` of the design as the pipeline directive. `design_key` names parameters that distinguish hardware builds. `kernel_key` names the arithmetic contract used to group comparable designs. Every `kernel_key` entry must also belong to `design_key`.
 
 For additional declaration fields, see [KernelConfig](../tessera/models/kernel.py).
 
@@ -108,6 +108,51 @@ The child's template arguments define the arithmetic parameters it needs. Tesser
 
 Children remain inline unless the sweep names them under `flags.blackbox`. [Concepts](concepts.md) explains this choice. [Sweeps](sweeps.md) describes child timing constraints and package selection.
 
+## Write a streaming or stateful kernel
+
+A streaming kernel moves data through `ac_channel` ports. A stateful kernel keeps values in class members from one `run` call to the next. These kernels can read N inputs and write M outputs.
+
+### Keep the kernel sequential
+
+After the schedule step, Tessera reads the latency of each design. If the latency is one cycle, Tessera builds the design again as a combinational core (CCORE). A CCORE has no state, and Catapult does not accept channel ports on a CCORE (`ASM-18`).
+
+Tessera does not do this latency check in these two conditions:
+
+- A `run` port has the type `ac_channel`. Tessera finds this in the implementation header. You do not set a flag for it.
+- `kernel.yaml` sets `stateful: true` or `force_sequential: true`.
+
+Set `stateful: true` for a kernel that keeps values between calls. This flag also keeps the sequential build, so you do not set `force_sequential` too.
+
+```yaml
+stateful: true
+```
+
+A kernel cannot set `force_combinational` with `stateful` or `force_combinational` with `force_sequential`. A kernel with `ac_channel` ports cannot set `force_combinational`. Tessera stops with an error in these cases.
+
+### Clear the state in the kernel
+
+The RTL testbench resets the design one time, at the start of the simulation. The tests in one sample file then run one after the other on the same design. Thus the kernel must clear its own state at the end of each transaction. For example, a kernel that writes one sum for each 5 inputs sets its sum and its counter to 0 after each write.
+
+The testbench for these kernels uses `run_tb_stream`. [Verification](verification.md#streaming-and-stateful-kernels) gives the sample format and an example testbench.
+
+### Use a child in a streaming kernel
+
+Do not put a child with `ac_channel` ports under `flags.blackbox`. Catapult does not accept channel ports on an `ac_blackbox` (`CIN-281`). If the sweep lists such a child, Tessera stops at `gen` with an error. Keep this child inline.
+
+Do not put a `stateful` child under `flags.blackbox`. A blackbox does not know which cycles are real calls. Thus its state also changes on idle and stall cycles. Keep this child inline, in the synthesis of the parent.
+
+If the sweep lists a `stateful` child, Tessera stops with an error before it runs a tool.
+
+A child with value ports does not change. A streaming parent can use it as an `ac_blackbox`, and DC links its `.ddc`.
+
+## Map an array to SRAM macros
+
+See [Memories](memories.md) for details on how to implement on-chip SRAM.
+
+## Use RTL in place of HLS
+
+A kernel can use hand-written RTL, or RTL that you edited after HLS. Set `rtl_org` in `kernel.yaml`. [RTL kernels](rtl-kernels/README.md) describes the keys, the modes, and the port rules.
+
 ## Add samples and a testbench
 
 The sample generator supplies inputs and expected outputs. The testbench runs the implementation on those same inputs. In the generated `gen_samples.py`, import the reference function:
@@ -139,7 +184,7 @@ vector<string> run_per_row(vector<string>& samples_row) {
 }
 ```
 
-Retain the generated `CCS_MAIN` entry point and `run_tb` call. For a different interface, update the input parsing, design call, and returned output columns.
+Retain the generated `CCS_MAIN` entry point and `run_tb` call. For a different interface, update the input parsing, design call, and returned output columns. A streaming or stateful kernel uses `run_tb_stream` instead, as [Verification](verification.md#streaming-and-stateful-kernels) shows.
 
 [Verification](verification.md) explains comparisons, reference models, and coverage limits. Existing kernel generators provide examples of field constraints and coordinate conversion.
 

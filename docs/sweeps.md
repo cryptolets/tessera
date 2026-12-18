@@ -100,7 +100,7 @@ These values are in nanoseconds and override the ratios for this child. They sta
 
 ### Pin a built child
 
-Pin a child to reuse a specific implementation across parent builds. First build or [import](packaging.md#unpack-into-tessera) a compatible child package. Replace `<child-hash>` with its hash from `design.yaml`. Then add this block under `sweep`:
+To reuse a built or imported child, replace `<child-hash>` with its hash from `design.yaml`.
 
 ```yaml
   deps:
@@ -124,17 +124,31 @@ To change a Siemens Catapult directive for the target, add under `sweep`:
 
 The [directive catalog](../tessera/tcl/catapult/directives.yaml) lists supported names and values. Child directives apply only to children built as separate packages.
 
+To change a memory of a kernel, add under `sweep`:
+
+```yaml
+  memories:
+    my_kernel:
+      mem:
+        impl: [sp, rfsp]
+```
+
+Each value replaces the field in the `memories` entry of `kernel.yaml` and makes a new design. Read [Memories](memories.md) for details.
+
 To synthesize only selected designs and set the verification sample count, update these entries under `flags`:
 
 ```yaml
   syn_sel: pareto
   syn_passes: 2
   num_test_samples: 200
+  test_seed: 42
 ```
 
 `syn_sel: pareto` selects designs by area and latency within comparable arithmetic groups. `small_fast` selects the smallest and fastest designs. `all` selects every design. Selection uses Siemens Catapult estimates.
 
-`syn_passes` sets the number of Synopsys DC passes: one full pass, then incremental passes. `num_test_samples` controls sample generation. See [Verification](verification.md) for sample coverage.
+`--resume` includes completed designs in the comparison and runs only unfinished selections. The same filter applies to `gls` and `pwr`, even in separate commands.
+
+`syn_passes` sets the number of Synopsys DC passes: one full pass, then incremental passes. `num_test_samples` controls sample generation. `test_seed` sets the seed of the random test vectors (default `42`). The seed does not change the design hash. If you change the seed, the next run makes new vectors and runs the simulations again. A run that starts after `gen` (for example `--from cpp`) stops with an error, because only `gen` makes vectors. Run it again with `--from gen`. See [Verification](verification.md) for sample coverage.
 
 To schedule parents with synthesized child metrics, set:
 

@@ -9,15 +9,20 @@ def _move(design_build_dir, names, label):
         return
 
     run_dir = design_build_dir / "prior" / f"run_{label}{uuid.uuid4().hex[:8]}"
-    run_dir.mkdir(parents=True, exist_ok=True)
     for name in names:
-        (design_build_dir / name).rename(run_dir / name)
+        dest = run_dir / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        (design_build_dir / name).rename(dest)
 
 
 def archive_run(design_build_dir, label="", dirs=("Catapult", "dc")):
     "Move a finished run's tool directories aside, so the next one starts clean"
     if "Catapult" in dirs:
         dirs = (*dirs, "Catapult.ccs")
+    if "dc" in dirs:
+        dirs = (*dirs, "reports/dc")
+        if "package" not in dirs:
+            dirs = (*dirs, "package/syn")
 
     _move(design_build_dir, [d for d in dirs if (design_build_dir / d).exists()],
           label)

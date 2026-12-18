@@ -4,7 +4,7 @@ date
 set_host_options -max_cores {{ max_cores }}
 
 set target_library {{ target_library }}
-set link_library {* {{ target_library }} dw_foundation.sldb standard.sldb}
+set link_library {* {{ target_library }} dw_foundation.sldb standard.sldb{% for db in sram_dbs %} {{ db }}{% endfor %}}
 set synthetic_library {dw_foundation.sldb standard.sldb}
 
 set search_path [concat * $search_path]
@@ -39,6 +39,7 @@ current_design {{ module }}
 link
 
 source {{ constraints_tcl }}
+source {{ timing_summary_tcl }}
 {% if combinational %}
 set_comb_constraints {{ period }} {{ io_delay }}
 {% else %}
@@ -71,6 +72,7 @@ report_timing -loop                                                         > {{
 report_power -hierarchy -analysis_effort high                               > {{ rpt }}/power.rpt
 report_qor                                                                  > {{ rpt }}/qor.rpt
 report_resources -hierarchy                                                 > {{ rpt }}/resources.rpt
+tessera_timing_summary {{ rpt }}/timing_summary.jsonl {{ n }} { {{ child_refs }} }
 {% endfor %}
 
 # The package carries the last pass, which is what later steps read

@@ -9,8 +9,8 @@ Use `tar` to extract the files for your own hardware project. Use `tessera unpac
 From the repository root, extract one of the [example packages](../kernels/l1/l1_mod_add/examples/README.md):
 
 ```bash
-archive=kernels/l1/l1_mod_add/examples/l1_mod_add-a9b69918e7338692.tar.gz
-tar -xzf "$archive"
+package=kernels/l1/l1_mod_add/examples/l1_mod_add-a9b69918e7338692.tar.gz
+tar -xzf "$package"
 ```
 
 This creates `l1_mod_add-a9b69918e7338692/` in the current directory. Extraction needs only `tar`, so you can use the RTL without installing Tessera or its build tools.
@@ -19,7 +19,7 @@ This creates `l1_mod_add-a9b69918e7338692/` in the current directory. Extraction
 
 ## Pack
 
-To share your own design, first build it through `--to rtl`. Use [Analyze](analyze.md#see-the-results) to compare the results. Read the selected design's hash and parameters from `build/<kernel>/<hash>/design.yaml`. From the repository root, create an RTL-only archive:
+To share your own design, first build it through `--to rtl`. Use [Analyze](analyze.md#see-the-results) to compare the results. Read the selected design's hash and parameters from `build/<kernel>/<hash>/design.yaml`. From the repository root, create an RTL-only package:
 
 ```bash
 read -r -p "Kernel name: " kernel
@@ -30,25 +30,23 @@ tar -tzf "packages/$kernel-$design_hash.tar.gz"
 
 This writes `packages/<kernel>-<hash>.tar.gz` and prints its path. The `--rtl-only` option excludes synthesized netlists. Use this option for all example packages.
 
-If the synthesis verdict `met_all` is not `true`, packing warns but still writes the archive. This includes designs built only through RTL. [Analyze](analyze.md#where-the-results-come-from) explains the verdicts.
+`pack`, `unpack` and pinned children require a manifest, the RTL file it names and a `status.yaml` with `rtl: true`. Note, any failed stage blocks reuse.
+
+If [`met_all`](analyze.md#where-the-results-come-from) is missing or not `true`, `pack` warns and still writes the package.
 
 ## Unpack into Tessera
 
-Import a package when a parent build needs it as a child. After [setup](../README.md#install), run this command from the repository root:
+To reuse a packaged design as a child, complete [setup](../README.md#install) and run this command from the repository root.
 
 ```bash
 tessera unpack kernels/l1/l1_mod_add/examples/l1_mod_add-a9b69918e7338692.tar.gz
 ```
 
-The command reads the archive directly and verifies its design identity. It installs the package under `build/<kernel>/<hash>/` and records it as a completed RTL build for parent reuse. With `tar`, the files remain in the folder you extracted instead.
-
-Importing reuses the RTL without rerunning verification. The archive lacks the Siemens Catapult working files needed for RTL and gate-level simulation. To run those checks again, rebuild from the kernel sources.
-
-[Sweeps](sweeps.md#pin-a-built-child) explains how to select the imported child with `deps.<kernel>.use` and verify compatibility.
+Tessera installs the design under `build/<kernel>/<hash>/`. Use the hash from `design.yaml` to [pin the child](sweeps.md#pin-a-built-child) in the parent sweep.
 
 ## What is inside
 
-The archive has one root folder, `<kernel>-<hash>/`:
+The package has one root folder, `<kernel>-<hash>/`:
 
 | Path inside that folder | Contents |
 |-------------------------|----------|
@@ -56,8 +54,9 @@ The archive has one root folder, `<kernel>-<hash>/`:
 | `package/manifest.yaml` | Module name, ports, parameters, and available metrics. |
 | `package/<kernel>.v` | Concatenated RTL, including child RTL. |
 | `package/<kernel>.sdc` | Timing constraints, when available. |
+| `status.yaml` | The result of each stage. `rtl: true` records the RTL simulation pass. |
 
-RTL-only archives exclude `package/syn/` and its netlists. Archives also omit C++ sources, test samples, and tool working directories.
+RTL-only packages exclude `package/syn/` and its netlists. All packages omit C++ sources, test samples, and tool working directories.
 
 ## Put the RTL into your design
 

@@ -1,6 +1,9 @@
 import copy
 import hashlib
+from functools import cached_property
 
+from tessera.const import KERNEL_KEYS
+from tessera.models.sram import map_memories
 from tessera.structs.field import get_field
 from tessera.structs.hamming import gen_hamming_const
 
@@ -27,6 +30,11 @@ class Design:
         self.blackbox_module = f"{kernel.name}_{self.get_hash(kernel.config.design_key)}"
         self._attach_structs(kernel)
 
+    @cached_property
+    def memories(self):
+        "name -> (spec, MacroChoice or None), mapped once for all steps"
+        return map_memories(self, self.kernel)
+
     def _attach_structs(self, kernel):
         """
         Fill structs with everything this design's kernel can name:
@@ -37,6 +45,7 @@ class Design:
         # cmul_const: "bn254_base-q_prime" only needs bn254_base loaded.
         roots = [self.design[p].split("-")[0]
                  for p in PARAMS_MAPPED_TO_STRUCT if p in self.design]
+        roots += self.design.get("fields", [])
 
         # Plus extra fields the kernel's impl names directly (kernel.yaml).
         # A struct handed down by the parent design is already here.
@@ -78,7 +87,7 @@ class Design:
         keys = design_key or list(self.design)
         # Per-kernel timing changes the hardware below, whatever the kernel
         if design_key:
-            keys = [*keys, *sorted(k for k in self.design if k.startswith(("deps.", "catapult.", "flags.")))]
+            keys = [*keys, *sorted(k for k in self.design if k.startswith(KERNEL_KEYS))]
 
         # A parameter the sweep did not give this design names nothing, so a
         # multiplier that never splits carries no base width
@@ -87,7 +96,12 @@ class Design:
             if key not in self.design:
                 continue
             value = self.design[key]
-            parts.append(f"{key}_{int(value) if isinstance(value, bool) else value}")
+            if isinstance(value, bool):
+                value = int(value)
+            elif isinstance(value, list):
+                # Ordered: the order is the FIELDS index
+                value = ",".join(value)
+            parts.append(f"{key}_{value}")
         return "__".join(parts)
 
     def get_hash(self, design_key=None):

@@ -11,8 +11,7 @@ import json
 import logging
 from itertools import product
 
-from tessera.models.common import load_curves
-from tessera.structs.field import get_field
+from tessera.structs.field import field_width, get_field
 from tessera.models.design import Design
 from tessera.const import ARB_FIELD
 
@@ -23,15 +22,19 @@ def derive_field_width(design):
     """
     A named field fixes the bitwidth to its own. An arb_field follows the
     bitwidth, and carries it in its name so a child of the design, whose
-    own bitwidth may differ, still names the same prime.
+    own bitwidth may differ, still names the same prime. Several fields fix
+    the bitwidth to the widest of them.
     """
+    if "fields" in design:
+        design["bitwidth"] = max(map(field_width, design["fields"]))
+        return
     field = design.get("field")
     if not field:
         return
     if field == ARB_FIELD:
         design["field"] = f"{ARB_FIELD}_{design['bitwidth']}"
     else:
-        design["bitwidth"] = load_curves()[field]["bitwidth"]
+        design["bitwidth"] = field_width(field)
 
 
 def drop_default_deps(design):
@@ -44,7 +47,23 @@ def drop_default_deps(design):
             del design[key]
 
 
-DERIVATIONS = [derive_field_width, drop_default_deps]
+def derive_word_width(design):
+    """
+    Full width is the default, so naming it must not make a new design.
+    A word-serial loop is never pipelined, so ii does not change it.
+    """
+    if "word_width" not in design:
+        return
+    word_width, bitwidth = design["word_width"], design["bitwidth"]
+    if word_width is not None and not 1 < word_width <= bitwidth:
+        raise ValueError(f"word_width {word_width} must be > 1 and <= bitwidth {bitwidth}")
+    if word_width in (None, bitwidth):
+        del design["word_width"]
+    else:
+        design.pop("ii", None)
+
+
+DERIVATIONS = [derive_field_width, drop_default_deps, derive_word_width]
 
 # --- filters: (design) -> reason to skip, or None to keep ---
 
@@ -166,6 +185,24 @@ FILTERS = [filter_arb_field_fixed_q, filter_arb_field_fixed_rc, filter_arb_field
            filter_point_scalar_field, filter_pdbl_form, filter_var_coef, filter_rcb_a0,
            filter_generic_named_field]
 
+def skip_reason(design):
+    """
+    Why a design is dropped, or None. A design with several fields is
+    checked once per field, as a design of that field alone.
+    """
+    if "fields" not in design:
+        return next((r for f in FILTERS if (r := f(design))), None)
+    rest = {k: v for k, v in design.items() if k != "fields"}
+    for field in design["fields"]:
+        twin = dict(rest, field=field, bitwidth=field_width(field))
+        # Its q and rc ports serve every field, so no arb_field stands in for it
+        reason = next((r for f in FILTERS if f is not filter_generic_named_field
+                       and (r := f(twin))), None)
+        if reason:
+            return f"{reason} ({field} of fields)"
+    return None
+
+
 # Params keyed by n rather than swept directly
 WIDTH_MAPS = ("base_mul_width", "kar_base_mul_width")
 
@@ -219,6 +256,11 @@ def flatten_sweep(sweeps, path, reuse=False):
             for kernel, settings in (sweep.pop(block, None) or {}).items():
                 for name, values in settings.items():
                     sweep[f"{block}.{kernel}.{name}"] = values
+        # memories.<kernel>.<array>.<field>, one level deeper
+        for kernel, arrays in (sweep.pop("memories", None) or {}).items():
+            for name, fields in arrays.items():
+                for field, values in fields.items():
+                    sweep[f"memories.{kernel}.{name}.{field}"] = values
 
         # A parameter the sweep leaves out is not part of any design, so a kernel
         # that has no use for it carries nothing for it either
@@ -230,14 +272,15 @@ def flatten_sweep(sweeps, path, reuse=False):
             for derive in DERIVATIONS:
                 derive(design)
 
-            reason = next((r for f in FILTERS if (r := f(design))), None)
+            reason = skip_reason(design)
             if reason:
                 skipped[reason] = skipped.get(reason, 0) + 1
                 continue
 
             for out in _apply_width_maps(sweep, design):
                 # Derivations, and two variants, can give the same design twice
-                key = tuple(sorted(out.items()))
+                key = tuple(sorted((k, tuple(v) if isinstance(v, list) else v)
+                                   for k, v in out.items()))
                 if key not in seen:
                     seen.add(key)
                     designs.append(Design(out))
