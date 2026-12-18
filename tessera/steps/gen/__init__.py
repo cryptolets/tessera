@@ -5,10 +5,8 @@ import yaml
 from tessera.steps.base import Step
 from tessera.samples import write_test_samples
 from tessera.steps.gen.blackbox import gen_blackbox_headers
-from tessera.steps.catapult import CatapultHLS
 from tessera.helpers.archive import archive_design
-from tessera.steps.gen.codegen import (gen_catapult_design_tcl,
-                                       gen_catapult_kernel_tcl,
+from tessera.steps.gen.codegen import (gen_catapult_design_tcl, gen_catapult_kernel_tcl,
                                        gen_kernel_top, gen_params_h)
 
 
@@ -17,17 +15,13 @@ class Generate(Step):
     name = "gen"
 
     def setup(self, kernel, designs, run_inst):
-        """
-        Setup ran once per kernel to write kernel.tcl
-        """
         kernel.build_dir.mkdir(parents=True, exist_ok=True)
         # A memory no macro fits stops the run here, before any tool starts
         for design in designs:
             for name, (spec, c) in design.memories.items():
                 line = f"{c.tiles} x {c.macro} (area={c.area_um2:.1f})" if c else spec.impl
                 logging.info(f"{design.kernel.name} {design.build_dir.name}: {name} -> {line}")
-        gen_catapult_kernel_tcl(CatapultHLS.flags(run_inst, kernel), kernel, run_inst,
-                                memories=any(design.memories for design in designs))
+        gen_catapult_kernel_tcl(kernel, run_inst, memories=any(d.memories for d in designs))
 
     def record(self, design, ok, kernel, run_inst):
         # A todo header stands in for a child that is not built yet, so the

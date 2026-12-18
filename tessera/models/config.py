@@ -8,7 +8,7 @@ from tessera.const import RUN_CONFIG_FILE
 from tessera.models.common import load_and_validate_yaml
 
 # The steps that run an EDA tool, so the ones a timeout applies to
-TIMEOUT_STEPS = ("hls", "syn", "gls", "pwr")
+TIMEOUT_STEPS = ("hls", "rtl", "syn", "gls", "pwr")
 
 
 class TechNode(BaseModel):

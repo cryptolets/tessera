@@ -115,15 +115,18 @@ def collect(kernel_build_dir, design_key=None):
         row["_design"] = manifest_path.parent.parent.name
         row["_steps"] = steps
         row["_latency_dc"] = cycles * period if cycles else manifest.get("delay_dc")
-        # DC's verdict once it synthesized the design, else Catapult's; unknown is not a miss
+        # DC's verdict once it synthesized the design, else Catapult's. --pareto
+        # keeps a design whose timing is unknown; --best needs it known and met.
         if row["area_dc (um^2)"] is not None:
-            row["_met_timing"] = False not in (manifest.get("met_dc"), manifest.get("met_all"))
+            verdicts = (manifest.get("met_dc"), manifest.get("met_all"))
         else:
-            row["_met_timing"] = catapult_met(manifest) is not False
+            verdicts = (catapult_met(manifest),)
+        row["_met_timing"] = False not in verdicts
+        closed = all(v is True for v in verdicts)
 
-        # Correct when nothing failed, RTL simulation passed and timing was met.
+        # Correct when nothing failed, RTL simulation passed and timing closed.
         # Read from stages alone, so it holds whichever step owns rtl
-        row["_correct"] = False not in status.values() and status.get("rtl") is True and row["_met_timing"]
+        row["_correct"] = False not in status.values() and status.get("rtl") is True and closed
 
         rows.append(row)
 

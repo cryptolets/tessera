@@ -61,7 +61,7 @@ def run_with_timeout(cmd, log, cwd=None, env=None, timeout_min=None, label=""):
     try:
         return proc.wait(timeout=timeout_min * 60 if timeout_min else None)
     except subprocess.TimeoutExpired:
-        logging.error(f"[TIMEOUT] {label} ran over {timeout_min} min, killing it")
+        logging.error(f"[TIMEOUT] {label} ran over {timeout_min} min, killing it, see {log.name}")
         _kill_group(proc.pid, proc)
         proc.wait()
         return TIMEOUT_EXIT

@@ -107,13 +107,17 @@ def write_package(design, kernel, combinational):
     (package_dir / "manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 
 
-def update_manifest(design, **results):
+def update_manifest(design, *, remove=(), **results):
     """
     For updating the manifest with metrics from later steps 
     (e.g. Design Compiler, PrimePower, etc.)
     """
     path = design.build_dir / "package" / "manifest.yaml"
+    if remove and not path.exists():
+        return
     manifest = yaml.safe_load(path.read_text())
+    for key in remove:
+        manifest.pop(key, None)
     manifest.update(results)
     path.write_text(yaml.safe_dump(manifest, sort_keys=False))
     return manifest
