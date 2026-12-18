@@ -28,6 +28,9 @@ class PrimePower(Step):
         # Builds from before power_activity existed were measured from VCD
         return manifest.get("power", {}).get("activity", "vcd") == self.activity
 
+    def clear_outputs(self, design):
+        update_manifest(design, remove=("power",))
+
     def setup(self, kernel, designs, run_inst):
         self.activity = run_inst.sweep_flags["power_activity"]
 

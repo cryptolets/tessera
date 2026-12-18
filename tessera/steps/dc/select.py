@@ -89,15 +89,20 @@ def select_designs(designs, kernel, mode):
 
     # What a design is worth is in its package, written by the Catapult step.
     # Only Catapult's estimates are compared, as DC has not run on every design.
-    ranked = []
+    ranked, unranked = [], []
     for design in designs:
-        manifest = yaml.safe_load((design.build_dir / "package" / "manifest.yaml").read_text())
+        path = design.build_dir / "package" / "manifest.yaml"
+        # Keep pinned packages for reuse and missing packages for the prerequisite check.
+        if design.pinned or not path.is_file():
+            unranked.append(design)
+            continue
+        manifest = yaml.safe_load(path.read_text())
         ranked.append({"design": design, "met": catapult_met(manifest),
                        **{k: manifest.get(k) for k in ("area", "delay", "latency")}})
 
     selected = [row["design"] for row in select_rows(ranked, mode, kernel_key)]
-    logging.info(f"Synthesizing {len(selected)} of {len(designs)} designs ({mode})")
+    logging.info(f"{mode} picks {len(selected)} of {len(ranked)} designs for synthesis")
     for design in selected:
         logging.info(f"  {design.build_dir.name}")
 
-    return selected
+    return selected + unranked

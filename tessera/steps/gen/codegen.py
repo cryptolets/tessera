@@ -243,7 +243,7 @@ def _state_bodies(kernel, run_inst, memories):
 
 
 
-def gen_catapult_kernel_tcl(flags, kernel, run_inst, memories):
+def gen_catapult_kernel_tcl(kernel, run_inst, memories):
     bodies = _state_bodies(kernel, run_inst, memories)
     for state, body in kernel.config.states.items():
         bodies.setdefault(state, []).extend(body.splitlines())
@@ -268,8 +268,7 @@ def gen_catapult_kernel_tcl(flags, kernel, run_inst, memories):
         catapult_init_tcl=(tcl_dir / 'init.tcl').resolve(),
         catapult_verify_tcl=(tcl_dir / 'verify.tcl').resolve(),
         catapult_vivado_tcl=(tcl_dir / 'vivado.tcl').resolve(),
-        flags=flags,
-        threads_per_process=run_inst.threads_per_process,
+        flags=run_inst.sweep_flags,
         vcd_size_limit=RunConfig.load().vcd_size_limit_mb,
         states=states,
         tools={k: str(Path(v).expanduser()) for k, v in RunConfig.load().tools.items()},

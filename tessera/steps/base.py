@@ -96,14 +96,28 @@ class Step:
         "Whether the step before this one left what this one reads"
         return self.prev is None or self.prev.is_done(design)
 
+    def clear(self, design):
+        "Clear status first so an interruption cannot leave a stale pass."
+        from tessera.steps import PIPELINE
+        steps = PIPELINE[PIPELINE.index(self):]
+        write_status(design.build_dir, **dict.fromkeys(s for step in steps for s in step.stages))
+        for step in steps:
+            step.clear_outputs(design)
+
+    def clear_outputs(self, design):
+        "Hook to remove the results a step adds to the package, e.g. its metrics"
+        pass
+
     def setup(self, kernel, designs, run_inst):
         "Hook for once-per-kernel work, e.g. generating the kernel tcl"
         pass
 
     def designs(self, designs, kernel, run_inst):
-        "The designs still needing this step, narrowed by select()"
+        "Return ready designs, blocked designs and the number of reused designs."
         # A pinned design is a finished package with no tool projects to rerun
+        reused = sum(self.is_done(d) for d in designs if d.pinned)
         designs = [d for d in designs if not d.pinned]
+
         # The requested kernel is always rebuilt, since that is the request,
         # unless --resume asks to redo only what did not finish.
         # A dependency is reused when this step already ran for it.
@@ -112,15 +126,19 @@ class Step:
             if len(todo) < len(designs):
                 logging.info(f"{kernel.name}: {len(designs) - len(todo)} of "
                              f"{len(designs)} designs already built")
+            reused += len(designs) - len(todo)
             designs = todo
 
-        # A design the step before failed on has nothing for this one to read
-        ready = [d for d in designs if self.ready(d)]
-        if len(ready) < len(designs):
-            logging.warning(f"{kernel.name}: skipping {len(designs) - len(ready)} "
-                            f"designs that failed {self.prev.name}")
-
-        return self.select(ready, kernel, run_inst)
+        ready, blocked = [], []
+        for design in designs:
+            if self.ready(design):
+                ready.append(design)
+            else:
+                blocked.append(design)
+        if blocked:
+            logging.error(f"{kernel.name}: {len(blocked)} designs cannot run {self.name}, "
+                          f"as {self.prev.name} did not pass for them")
+        return ready, blocked, reused
 
     def select(self, designs, kernel, run_inst):
         "Hook to narrow the designs, e.g. to a pareto front"
@@ -133,7 +151,7 @@ class Step:
     def run_wrapper(self, design, kernel, run_inst):
         "A design that errors fails on its own, rather than ending the run"
         # An old result must never stand for the output of this run
-        write_status(design.build_dir, **dict.fromkeys(self.stages))
+        self.clear(design)
         try:
             return self.run(design, kernel, run_inst)
         except Exception:

@@ -16,19 +16,17 @@ tessera analyze l1_mod_add
 
 Each run writes a log under `build/runs/`. The final summary reports a success count for each execution step. Individual tool logs are under `build/<kernel>/<hash>/logs/`.
 
-Each run also writes a record, `build/runs/run_<timestamp>.json`, next to its log. Scripts and AI agents can read the run results from this JSON file, so they do not have to parse the log text. The record holds the command, the start and end times, and `ok`. For each kernel and step, it gives the number of designs that passed, failed, or were reused from an earlier run. For each failed design, it gives the step, the tool exit code, and the tool log path. The exit code and log path are `null` when the step failed without a tool error, for example after a Python exception. In that case, read the run log.
-
-In this example, one design failed in the `hls` step. RTL simulation runs in a separate step.
+If a step fails or cannot start because a prerequisite did not pass, Tessera exits with a nonzero code. See `build/runs/run_<timestamp>.json` for the affected designs.
 
 ```json
 {
-  "command": ["tessera", "run", "l1_mod_add", "-s", "sweeps/quick_start_l1_mod_add.yaml", "--to", "rtl"],
+  "command": ["tessera", "run", "l1_mod_add", "-s", "sweeps/quick_start_l1_mod_add.yaml", "--to", "hls"],
   "start": "2026-12-12T09:30:00",
   "end": "2026-12-12T09:41:12",
   "ok": false,
   "steps": [
-    {"kernel": "l1_mod_add", "step": "gen", "passed": 3, "failed": 0, "reused": 0},
-    {"kernel": "l1_mod_add", "step": "hls", "passed": 2, "failed": 1, "reused": 0}
+    {"kernel": "l1_mod_add", "step": "gen", "passed": 3, "failed": 0, "blocked": 0, "reused": 0},
+    {"kernel": "l1_mod_add", "step": "hls", "passed": 2, "failed": 1, "blocked": 0, "reused": 0}
   ],
   "failed": [
     {"kernel": "l1_mod_add", "design": "a5f2908658c5ca2d", "step": "hls",
@@ -91,11 +89,7 @@ Tessera records the result of each stage in `build/<kernel>/<hash>/status.yaml`.
 | `gls` | The gate-level simulation passed. |
 | `pwr` | Synopsys PrimePower finished. |
 
-With `--resume`, Tessera skips a step when its stage is `true`. This applies to the requested kernel and its children. Before a step runs again, Tessera removes the old values of its stages.
-
-The Siemens Catapult stages share one execution step, and `--resume` skips that step when `hls` is `true`. A successful `--to hls` run has no `rtl` value. To add RTL verification, use `--only rtl`.
-
-Later steps use only the designs that passed `rtl`. Thus `syn` skips a design without `rtl: true`, and a parent links only children with `rtl: true`. `tessera pack` also requires `rtl: true`.
+`--resume` reuses completed steps for the kernel and its children. Rerunning a step clears its results and all later results. For example, rerunning `syn` keeps `rtl` but clears `gls` and `pwr`.
 
 A build from before `status.yaml` has no recorded results. Thus `--resume` builds it again.
 
@@ -117,4 +111,4 @@ tessera run l1_mod_add -s sweeps/quick_start_l1_mod_add.yaml --to rtl -t 8 -p 2
 
 `-t` sets the total thread budget. `-p` sets threads per process for tools that support them. Here, those tools get at most four concurrent jobs. Siemens Catapult uses one thread per job, so it can run up to eight jobs. Available tool licenses can reduce these counts.
 
-The thread defaults and memory threshold are in [config.yaml.tmpl](../config.yaml.tmpl).
+See [config.yaml.tmpl](../config.yaml.tmpl) for thread defaults, the memory threshold and optional tool timeouts. Set `timeouts_min` in `config.yaml` to limit each tool in minutes.

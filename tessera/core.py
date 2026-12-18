@@ -3,6 +3,7 @@ import logging
 import signal
 import sys
 import time
+from itertools import groupby
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -14,7 +15,7 @@ from tessera.helpers.license import get_license_info
 from tessera.helpers.memory import watch_memory
 from tessera.helpers.proc import kill_all
 from tessera.samples import stored_test_seed
-from tessera.status import write_status
+from tessera.status import read_status, write_status
 from tessera.sweep import flatten_sweep
 from tessera.schedule import get_schedule
 from tessera.const import BUILD_DIR, FLATTENED_SWEEP_FILE, ROOT_DIR
@@ -47,6 +48,25 @@ def wait_for_license(step, run):
         logging.warning(f"Could not read {step.name} licenses, using 1 worker")
         return 1
     return 0
+
+
+def clear_stale_parent(design, steps):
+    "A parent links child RTL at generation and uses later results at the corresponding step."
+    failed = set()
+    for children in design.deps.values():
+        for child in children.values():
+            if not child.pinned:
+                status = read_status(child.build_dir)
+                failed.update(stage for stage, ok in status.items() if ok is False)
+    if not failed or not any(read_status(design.build_dir).values()):
+        return
+    if failed.intersection(("cpp", "hls", "rtl")):
+        failed.add("gen")
+    for step in steps:
+        if failed.intersection(step.stages):
+            logging.warning(f"{design.build_dir.name}: a child failed, clearing results from {step.name}")
+            step.clear(design)
+            break
 
 
 def run_step(step, designs, kernel, run):
@@ -153,9 +173,11 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
     # nor the blackbox headers that stand in for them. A run that starts
     # after HLS, such as --only syn, still links the children it built.
     cpp_only = STAGES.index(to) < STAGES.index("hls")
+    inlined = []
     if cpp_only:
         schedule = [(k, ds) for k, ds in schedule if k.name == kernel]
-        for design in schedule[0][1]:
+        inlined = [d for d in schedule[0][1] if d.uses_blackboxes]
+        for design in inlined:
             design.uses_blackboxes = False
             
     # Only gen makes test vectors. A new test_seed redoes gen, which starts the design
@@ -201,24 +223,27 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
     threading.Thread(target=watch_memory, daemon=True,
                      args=(stop, RunConfig.load().min_free_gb)).start()
 
-    steps_to_run = [step for step in PIPELINE
-                    if any(has_stage(s, frm, to) for s in step.stages)]
+    steps_to_run = [step for step in PIPELINE if has_stage(step.stages[0], "gen", to)]
     if fpga_run:
         logging.info("FPGA flow: using Catapult-embedded Vivado; skipping standalone syn/gls/pwr steps.")
         steps_to_run = [step for step in steps_to_run if step.name not in ("syn", "gls", "pwr")]
 
-    # Main loop to run steps for each kernel and designs
-    summary = {}
     for cur_kernel, cur_designs in schedule:
+        for design in cur_designs:
+            clear_stale_parent(design, steps_to_run)
+
         for step in steps_to_run:
+            # Later steps inherit the selection even when --from skips synthesis.
+            cur_designs = step.select(cur_designs, cur_kernel, run_inst)
+            if not any(has_stage(s, frm, to) for s in step.stages):
+                continue
             step.setup(cur_kernel, cur_designs, run_inst)
-            designs = step.designs(cur_designs, cur_kernel, run_inst)
+            designs, blocked, reused = step.designs(cur_designs, cur_kernel, run_inst)
             failed = run_step(step, designs, cur_kernel, run_inst)
-            summary[cur_kernel.name, step.name] = len(designs) - len(failed), len(designs)
             record["steps"].append({
                 "kernel": cur_kernel.name, "step": step.name,
                 "passed": len(designs) - len(failed), "failed": len(failed),
-                "reused": sum(step.is_done(d) for d in cur_designs if d not in designs),
+                "blocked": len(blocked), "reused": reused,
             })
             for design in failed:
                 code, log = step.tool_runs.get(design.build_dir, (None, None))
@@ -226,20 +251,27 @@ def run(kernel, threads, threads_per_process, sweep, frm, to, only, resume=False
                     "kernel": cur_kernel.name, "design": design.build_dir.name,
                     "step": step.name, "exit_code": code, "log": log and str(log),
                 })
+            for design in blocked:
+                record["failed"].append({
+                    "kernel": cur_kernel.name, "design": design.build_dir.name,
+                    "step": step.name, "blocked_by": step.prev.name,
+                })
 
     stop.set()
 
     # Generated without the blackbox headers, so a later run must generate again
-    if cpp_only:
-        for design in schedule[0][1]:
-            write_status(design.build_dir, gen=None)
+    for design in inlined:
+        write_status(design.build_dir, gen=None)
 
     # Kernels in build order, steps in pipeline order, as they ran
     logging.info("Summary:")
-    for cur_kernel, _ in schedule:
-        logging.info(f"  {cur_kernel.name}:")
-        for step in steps_to_run:
-            passed, total = summary[cur_kernel.name, step.name]
-            logging.info(f"    {step.name}: {rate(passed, total) if total else 'no designs'}")
+    for name, rows in groupby(record["steps"], key=lambda row: row["kernel"]):
+        logging.info(f"  {name}:")
+        for row in rows:
+            total = row["passed"] + row["failed"] + row["blocked"]
+            line = rate(row["passed"], total) if total else "no designs"
+            if row["blocked"]:
+                line += f", {row['blocked']} blocked"
+            logging.info(f"    {row['step']}: {line}")
 
-    return all(passed == total for passed, total in summary.values())
+    return not record["failed"]

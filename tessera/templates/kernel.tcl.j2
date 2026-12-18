@@ -13,7 +13,13 @@ source design.tcl
 {% for flag, value in flags.items() -%}
 set {{ flag }} {{ value | tcl }}
 {% endfor %}
-init_options $tool_questa $tool_dc $tool_vivado {{ threads_per_process }} {{ vcd_size_limit }}
+
+# A later HLS run can use different settings with the same generated design.
+set test_cpp $::env(TESSERA_TEST_CPP)
+set test_cpp_only $::env(TESSERA_TEST_CPP_ONLY)
+set run_vivado $::env(TESSERA_RUN_VIVADO)
+set threads_per_process $::env(TESSERA_THREADS_PER_PROCESS)
+init_options $tool_questa $tool_dc $tool_vivado $threads_per_process {{ vcd_size_limit }}
 file mkdir [file join $design_build_dir reports]
 
 # Cache per design. The shared cache keys a CCORE on its C++ alone, so two
@@ -46,6 +52,6 @@ solution report -filename [file join $design_build_dir reports ccore.rpt] -windo
 # An FPGA design is synthesized here rather than in a phase of its own. The
 # table is written again, since Vivado's numbers only exist once it has run.
 if {[is_fpga $tech_type] && $run_vivado} {
-    run_fpga_syn $tech_type {{ threads_per_process }}
+    run_fpga_syn $tech_type $threads_per_process
     save_table [file join $design_build_dir reports metrics.csv]
 }

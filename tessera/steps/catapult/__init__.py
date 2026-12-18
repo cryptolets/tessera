@@ -1,4 +1,5 @@
 import logging
+import os
 import shutil
 import time
 from pathlib import Path
@@ -27,6 +28,12 @@ class CatapultHLS(Step):
     license = "catapult_ultra"
     multi_threaded = False
 
+    def clear_outputs(self, design):
+        # Later steps read the fixed Catapult/ path, and a project left there
+        # makes Catapult build in Catapult_N instead, so all projects go too
+        projects = [p.name for p in design.build_dir.glob("Catapult_*")]
+        archive_run(design.build_dir, dirs=("Catapult", *projects, "package", "dc"))
+
     def record(self, design, ok, kernel, run_inst):
         """
         The C++ test exits Catapult on a mismatch, so the output it left says
@@ -53,7 +60,7 @@ class CatapultHLS(Step):
         "What the kernel tcl reads, which the range decides rather than the sweep"
         from tessera.steps import has_stage
         return {
-            **run_inst.sweep_flags,
+            "threads_per_process": run_inst.threads_per_process,
             # The test runs inside catapult and is cheap, so a range that
             # synthesizes always includes it. A stub has no C++ to test.
             "test_cpp": has_stage("cpp", "gen", run_inst.to) and not kernel.stub_only,
@@ -65,17 +72,21 @@ class CatapultHLS(Step):
                           and kernel.name == run_inst.target,
         }
 
-    def run_catapult(self, design, kernel_build_dir):
+    def run_catapult(self, design, kernel_build_dir, flags):
         def reset():
             # A new project would take the next free name, not Catapult
             for name in ("Catapult", "Catapult.ccs"):
                 shutil.rmtree(design.build_dir / name, ignore_errors=True)
 
+        env = os.environ.copy()
+        for name, value in flags.items():
+            env[f"TESSERA_{name.upper()}"] = str(int(value))
+
         return self.run_tool(
             design,
             ["catapult", "-shell", "-file", str(Path(kernel_build_dir, 'kernel.tcl').resolve())],
             design.build_dir / "logs" / "catapult.tessera.log",
-            cwd=design.build_dir,
+            cwd=design.build_dir, env=env,
             # The first of two passes exits COMB_CHK_EXIT to ask for the second
             passed=lambda code, _: code in (0, COMB_CHK_EXIT),
             reset=reset,
@@ -85,7 +96,8 @@ class CatapultHLS(Step):
         design_name = design.build_dir.name
         start_time = time.time()
         logging.info(f"Running Catapult for {design_name}")
-        if self.flags(run_inst, kernel)["run_vivado"]:
+        flags = self.flags(run_inst, kernel)
+        if flags["run_vivado"]:
             logging.info(f"Running Vivado FPGA for {design_name} after")
         # An output from an old run must not stand for this one
         self.cpp_output(design).unlink(missing_ok=True)
@@ -96,7 +108,7 @@ class CatapultHLS(Step):
             combinational = True
         else:
             # First Catapult run
-            return_code = self.run_catapult(design, kernel.build_dir)
+            return_code = self.run_catapult(design, kernel.build_dir, flags)
 
             # After the first run, check if the design can be built as a combinational
             # By checking if the latency <= 1 cycle.
@@ -112,11 +124,11 @@ class CatapultHLS(Step):
         if combinational:
             gen_kernel_top(design, kernel, combinational=True)
             gen_catapult_design_tcl(design, kernel, combinational=True)
-            return_code = self.run_catapult(design, kernel.build_dir)
+            return_code = self.run_catapult(design, kernel.build_dir, flags)
 
         # A parent blackboxes the design through its package, so only a
         # successful run leaves one
-        if return_code == 0 and not self.flags(run_inst, kernel)["test_cpp_only"]:
+        if return_code == 0 and not flags["test_cpp_only"]:
             try:
                 if kernel.config.rtl_org:
                     swap_rtl_org(design, kernel, combinational)

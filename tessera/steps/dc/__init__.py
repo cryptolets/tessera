@@ -15,6 +15,10 @@ from tessera.helpers.license import PRODUCT_TO_LMSTAT_NAMES
 from tessera.helpers.others import log_elapsed
 from tessera.const import BUILD_DIR
 
+# What DC adds to the manifest
+DC_RESULTS = ("area_dc", "delay_dc", "slack_dc", "tns_dc", "check_errors", "met_dc",
+              "power_dc", "met_all", "timing_dc")
+
 # Measured on this server: 8 cores hold 1 DC-Expert seat, 9 and 16 cores hold 2
 CORES_PER_LICENSE = 8
 
@@ -72,6 +76,10 @@ class DesignCompiler(Step):
         seats = math.ceil(run_inst.threads_per_process / CORES_PER_LICENSE)
         return {name: seats for name in PRODUCT_TO_LMSTAT_NAMES[self.license]}
 
+    def clear_outputs(self, design):
+        update_manifest(design, remove=DC_RESULTS)
+        archive_run(design.build_dir, dirs=("dc",))
+
     def select(self, designs, kernel, run_inst):
         # Synthesis costs far more than the run that estimated it, so a sweep
         # can ask for only the designs on its frontier
@@ -83,7 +91,6 @@ class DesignCompiler(Step):
 
         # Design Compiler writes its work directories into the current one, so
         # it gets its own. Catapult's is left alone for a syn only run.
-        archive_run(design.build_dir, dirs=("dc",))
         dc_dir = design.build_dir / "dc"
         dc_dir.mkdir(parents=True, exist_ok=True)
 
